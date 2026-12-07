@@ -1,0 +1,26 @@
+# Notes personnelles et documents du cours (hors dépôt)
+sujets/
+
+# Secrets
+.env
+.env.*
+*.key
+*.pem
+*.crt
+*.p12
+secrets/
+
+# Système et éditeurs
+.DS_Store
+.vscode/
+.idea/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Données SQLite locales
+*.db
+*.sqlite
