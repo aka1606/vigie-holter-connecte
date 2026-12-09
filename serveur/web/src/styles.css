@@ -1,0 +1,36 @@
+:root {
+  --bg: #0A0B0D; --line: #1B1D21; --line2: #2A2E34; --txt: #E6E8EB; --white: #FFFFFF;
+  --mute: #7D838C; --mute2: #A3A9B1; --dim: #59606A;
+  --red: #FF4D55; --amber: #F5B83D; --green: #35C77B; --cyan: #4FB3D9;
+  --sans: 'IBM Plex Sans', system-ui, sans-serif; --mono: 'IBM Plex Mono', ui-monospace, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--txt); font: 15px/1.5 var(--sans); }
+a { color: inherit; }
+button, input, select { font: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+.mono { font-family: var(--mono); }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 32px; }
+.caps { font-size: 11.5px; font-weight: 600; letter-spacing: .1em; }
+.sq { display: inline-block; width: 8px; height: 8px; flex: none; }
+.btn { min-height: 44px; padding: 0 16px; border-radius: 6px; font-weight: 600; border: 1px solid #3A3F46; background: transparent; color: var(--txt); text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
+.btn:hover { border-color: #5A6069; }
+.btn.primary { background: var(--txt); color: var(--bg); border: 0; }
+.btn.primary:hover { background: var(--white); }
+.btn:disabled { opacity: .5; cursor: default; }
+.link { color: #C9CDD2; font-weight: 600; text-decoration: none; background: none; border: 0; padding: 4px 0; }
+.link:hover { color: var(--white); }
+.field { min-height: 44px; padding: 0 12px; border: 1px solid var(--line2); border-radius: 6px; background: var(--bg); color: var(--txt); }
+.field:focus { border-color: #5A6069; }
+.row { border-bottom: 1px solid var(--line); }
+.err { color: var(--red); font-size: 13.5px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+table { border-collapse: collapse; width: 100%; text-align: left; }
+th { font-size: 11px; color: var(--dim); letter-spacing: .1em; font-weight: 600; padding: 10px 14px; }
+td { padding: 12px 14px; border-top: 1px solid var(--line); }
+th:first-child, td:first-child { padding-left: 0; }
+details > summary { list-style: none; cursor: pointer; }
+details > summary::-webkit-details-marker { display: none; }
+@media (max-width: 640px) { .wrap { padding: 0 18px; } }

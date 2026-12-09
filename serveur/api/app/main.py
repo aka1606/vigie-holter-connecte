@@ -1,9 +1,12 @@
 """Application FastAPI de Vigie."""
 import asyncio
 import logging
+import os
 from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
 
 from .config import get_settings
 from .db import SessionLocal, get_engine, init_db, utcnow
@@ -50,8 +53,10 @@ async def security_headers(request: Request, call_next):
     h["X-Frame-Options"] = "DENY"
     h["Referrer-Policy"] = "no-referrer"
     h["Cache-Control"] = "no-store"  # aucune donnée de santé dans le cache du navigateur
-    if not (_dev and request.url.path in ("/docs", "/openapi.json")):
+    if request.url.path.startswith("/api/"):
         h["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+    elif not (_dev and request.url.path in ("/docs", "/openapi.json")):
+        h["Content-Security-Policy"] = WEB_CSP
     if get_settings().cookie_secure:
         h["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
@@ -61,7 +66,24 @@ for r in (auth.router, care.router, journal.router, admin.router, internal.route
     app.include_router(r, prefix="/api/v1")
 
 
+WEB_CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; "
+           "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+WEB_DIR = Path(os.getenv("VIGIE_WEB_DIR", Path(__file__).resolve().parents[2] / "web" / "dist"))
+
+
 @app.get("/api/v1/health")
 def health():
     get_engine()
     return {"ok": True}
+
+
+# Site du médecin (fichiers construits par Vite). En production, un reverse proxy peut les servir à la place.
+if WEB_DIR.is_dir():
+    @app.get("/{path:path}", include_in_schema=False)
+    def web(path: str):
+        if path.startswith("api/"):
+            raise HTTPException(404)
+        target = (WEB_DIR / path).resolve()
+        if path and target.is_file() and WEB_DIR.resolve() in target.parents:  # pas de sortie du dossier
+            return FileResponse(target)
+        return FileResponse(WEB_DIR / "index.html")
