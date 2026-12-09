@@ -33,7 +33,7 @@ export type Uplink = {
 export type Alert = {
   id: number; patient_id: number; patient_code: string; kind: string; severity: 'critique' | 'importante' | 'info'
   status: string; started_at: string; value: number | null; limit: number | null; escalate_at: string | null
-  escalated_at: string | null; resolved_at: string | null; ack_at: string | null; ack_note: string | null
+  escalated_at: string | null; resolved_at: string | null; ack_at: string | null; ack_note: string | null; ack_outcome?: string | null
   last_uplink?: Uplink | null; limits?: { low: number; high: number }
 }
 export type Patient = {

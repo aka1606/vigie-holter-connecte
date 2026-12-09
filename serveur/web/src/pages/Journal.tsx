@@ -7,6 +7,7 @@ import { Layout } from '../components/Layout'
 function detailText(e: AuditEntry) {
   const d = e.details as Record<string, unknown>
   const parts: string[] = []
+  if (d.conduite) parts.push(String(d.conduite))
   if (d.type) parts.push(String(d.type).replace('_', ' '))
   if (d.valeur != null) parts.push(`${d.valeur} bpm (limite ${d.limite})`)
   if (d.avant) parts.push(`${(d.avant as number[]).join('/')} → ${(d.apres as number[]).join('/')}`)
@@ -51,7 +52,7 @@ export function Journal() {
               <td style={{ color: 'var(--white)', fontWeight: 600, whiteSpace: 'nowrap' }}>{code(e.patient_id)}</td>
               <td><span style={{ display: 'inline-flex', alignItems: 'center', gap: 10 }}><span className="sq" style={{ width: 7, height: 7, background: EVENT_COLOR(e.event) }} />{EVENT_LABEL[e.event] ?? e.event}</span></td>
               <td style={{ color: e.actor === 'Système' ? 'var(--mute)' : 'var(--txt)', whiteSpace: 'nowrap' }}>{e.actor}</td>
-              <td style={{ color: 'var(--mute2)' }}>{(e.details as { note?: string }).note || detailText(e) || '—'}</td>
+              <td style={{ color: 'var(--mute2)' }}>{[detailText(e), (e.details as { note?: string }).note].filter(Boolean).join(' · ') || '—'}</td>
               <td className="mono" style={{ fontSize: 12, color: 'var(--dim)' }}>{e.hash.slice(0, 8)}</td>
             </tr>))}</tbody>
         </table>

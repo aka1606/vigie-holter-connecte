@@ -107,6 +107,7 @@ class Alert(Base):
     ack_by_id: Mapped[Optional[int]] = mapped_column(ForeignKey("users.id"))
     ack_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     ack_note: Mapped[Optional[str]] = mapped_column(String(500))
+    ack_outcome: Mapped[Optional[str]] = mapped_column(String(24))  # conduite tenue
     closed_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     patient: Mapped[Patient] = relationship()
 

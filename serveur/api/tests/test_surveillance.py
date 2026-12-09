@@ -91,3 +91,19 @@ def test_jeton_node_red_obligatoire(app_db, world):
     r = c.post("/api/v1/internal/ttn/uplink", json={"end_device_ids": {}, "uplink_message": {}},
                headers={"Authorization": "Bearer mauvais"})
     assert r.status_code == 401
+
+
+def test_acquittement_avec_conduite_tenue(app_db, world):
+    c = login(client(app_db), "durand@hopital.test", {})
+    uplink(c, bytes([1, 36, 34, 39, 1, 0x10]))
+    a = c.get("/api/v1/alerts").json()[0]
+    r = c.post(f"/api/v1/alerts/{a['id']}/ack", json={"outcome": "appel_ras", "note": "va bien"})
+    assert r.json()["ack_outcome"] == "appel_ras"
+    entry = next(e for e in c.get("/api/v1/audit").json() if e["event"] == "acquittement")
+    assert entry["details"]["conduite"] == "Patient appelé, RAS"
+
+
+def test_message_erreur_lisible(app_db, world):
+    c = login(client(app_db), "durand@hopital.test", {})
+    r = c.put(f"/api/v1/patients/{world['patient'].id}/limits", json={"low": 10, "high": 120})
+    assert r.status_code == 422 and r.json()["detail"] == "La limite basse doit être entre 30 et 100 bpm."

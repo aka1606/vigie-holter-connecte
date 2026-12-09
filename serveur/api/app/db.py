@@ -57,10 +57,27 @@ POSTGRES_TRIGGERS = [
 ]
 
 
+def _add_missing_columns(engine):
+    """Ajoute les colonnes nouvelles (toujours facultatives) à une base existante.
+    Suffisant pour ce prototype ; un vrai déploiement passerait par des migrations versionnées."""
+    from sqlalchemy import inspect
+    insp = inspect(engine)
+    with engine.begin() as conn:
+        for table in Base.metadata.sorted_tables:
+            if not insp.has_table(table.name):
+                continue
+            existing = {c["name"] for c in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name not in existing and col.nullable:
+                    ddl = col.type.compile(dialect=engine.dialect)
+                    conn.execute(text(f'ALTER TABLE {table.name} ADD COLUMN "{col.name}" {ddl}'))
+
+
 def init_db():
     from . import models  # noqa: F401  (enregistre les tables)
     engine = get_engine()
     Base.metadata.create_all(engine)
+    _add_missing_columns(engine)
     statements = SQLITE_TRIGGERS if engine.dialect.name == "sqlite" else POSTGRES_TRIGGERS
     with engine.begin() as conn:
         for sql in statements:

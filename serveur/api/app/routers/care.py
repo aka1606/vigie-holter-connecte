@@ -43,7 +43,8 @@ def _alert_json(a: Alert) -> dict:
     return {"id": a.id, "patient_id": a.patient_id, "patient_code": a.patient.code, "kind": a.kind,
             "severity": a.severity, "status": a.status, "started_at": a.started_at, "value": a.value,
             "limit": a.limit, "escalate_at": a.escalate_at, "escalated_at": a.escalated_at,
-            "resolved_at": a.resolved_at, "ack_at": a.ack_at, "ack_note": a.ack_note}
+            "resolved_at": a.resolved_at, "ack_at": a.ack_at, "ack_note": a.ack_note,
+            "ack_outcome": a.ack_outcome}
 
 
 def _patient_json(db: Session, p: Patient) -> dict:
@@ -83,6 +84,7 @@ def urgent(user: User = Depends(current_user), db: Session = Depends(get_db)):
 
 
 class AckIn(BaseModel):
+    outcome: Optional[Literal["appel_ras", "consultation", "urgences", "fausse_alerte", "autre"]] = None
     note: Optional[str] = Field(default=None, max_length=500)
 
 
@@ -93,7 +95,7 @@ def ack(alert_id: int, body: AckIn, user: User = Depends(require_medecin), db: S
         raise HTTPException(status.HTTP_404_NOT_FOUND, "alerte introuvable ou déjà traitée")
     if a.patient.referent_id != user.id and a.escalated_at is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "alerte introuvable ou déjà traitée")
-    monitoring.acknowledge(db, a, user, body.note, utcnow())
+    monitoring.acknowledge(db, a, user, body.note, utcnow(), body.outcome)
     db.commit()
     return _alert_json(a)
 
@@ -145,13 +147,13 @@ def claim(patient_id: int, user: User = Depends(require_medecin), db: Session = 
 
 
 class LimitsIn(BaseModel):
-    low: int = Field(ge=30, le=100)
-    high: int = Field(ge=80, le=220)
+    low: int = Field(ge=30, le=100, description="limite basse entre 30 et 100 bpm")
+    high: int = Field(ge=80, le=220, description="limite haute entre 80 et 220 bpm")
 
     @model_validator(mode="after")
     def _gap(self):
         if self.high - self.low < 20:
-            raise ValueError("au moins 20 bpm d'écart entre les deux limites")
+            raise ValueError("il faut au moins 20 bpm d'écart entre la limite basse et la limite haute")
         return self
 
 

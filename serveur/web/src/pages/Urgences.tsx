@@ -6,15 +6,13 @@ import { hhmm, KIND_LABEL, minutesBetween, SEVERITY_LABEL, toDate } from '../lib
 import { Layout } from '../components/Layout'
 import { Trend } from '../components/Trend'
 import { BigRate } from '../components/Limits'
+import { AckPanel } from '../components/AckPanel'
 
 const COLOR = { critique: 'var(--red)', importante: 'var(--amber)', info: 'var(--cyan)' } as const
 
 function AlertRow({ a, onDone }: { a: Alert; onDone: () => void }) {
   const { me } = useAuth()
   const [ups, setUps] = useState<Uplink[]>([])
-  const [note, setNote] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [err, setErr] = useState<string | null>(null)
   const end = new Date(), start = new Date(end.getTime() - 6 * 3600e3)
   useEffect(() => {
     api<Uplink[]>(`/patients/${a.patient_id}/uplinks?start=${start.toISOString()}&end=${end.toISOString()}`).then(setUps).catch(() => setUps([]))
@@ -22,11 +20,6 @@ function AlertRow({ a, onDone }: { a: Alert; onDone: () => void }) {
   }, [a.id, a.last_uplink?.received_at])
   const color = COLOR[a.severity]
   const left = a.escalate_at ? minutesBetween(new Date(), toDate(a.escalate_at)) : null
-  const ack = async () => {
-    setBusy(true); setErr(null)
-    try { await api(`/alerts/${a.id}/ack`, { method: 'POST', json: { note: note || null } }); onDone() }
-    catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
-  }
   const signal = a.kind === 'perte_signal' || a.kind === 'reglage_non_applique'
   const lu = a.last_uplink
   return (
@@ -51,17 +44,16 @@ function AlertRow({ a, onDone }: { a: Alert; onDone: () => void }) {
         </>
       )}
       <div style={{ flex: '0 1 220px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {me?.role === 'medecin' && <>
-          <input className="field" placeholder="Note (facultatif)" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} aria-label="Note d'acquittement" style={{ minHeight: 38, fontSize: 13.5 }} />
-          <button className="btn primary" disabled={busy} onClick={ack}>Acquitter</button>
-        </>}
+        {me?.role === 'medecin' && <AckPanel alertId={a.id} patient={`Patient ${a.patient_code}`} onDone={onDone} />}
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5 }}>
           <span className="mono" style={{ fontSize: 12, color: 'var(--mute)' }}>
-            {a.escalated_at ? <span style={{ color: 'var(--red)' }}>garde prévenue {hhmm(a.escalated_at)}</span> : left !== null ? <>garde à <span style={{ color: 'var(--white)' }}>{hhmm(a.escalate_at!)}</span> · {Math.max(0, left)} min</> : null}
+            {a.escalated_at ? <span style={{ color: 'var(--red)' }}>garde prévenue {hhmm(a.escalated_at)}</span> : left !== null ? <>garde prévenue dans <span style={{ color: 'var(--white)' }}>{Math.max(0, left)} min</span></> : null}
           </span>
-          <Link className="link" to={`/patients/${a.patient_id}`}>Dossier</Link>
+          <span style={{ display: 'flex', gap: 14 }}>
+            {!signal && <Link className="link" to={`/patients/${a.patient_id}#reglages`}>Limites</Link>}
+            <Link className="link" to={`/patients/${a.patient_id}`}>Dossier</Link>
+          </span>
         </div>
-        {err && <div className="err">{err}</div>}
       </div>
     </article>
   )

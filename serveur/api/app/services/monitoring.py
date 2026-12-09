@@ -105,13 +105,19 @@ def process_uplink(db: Session, holter: Holter, data: UplinkData, now: datetime,
     return up
 
 
-def acknowledge(db: Session, alert: Alert, user: User, note: Optional[str], now: datetime) -> None:
-    alert.ack_by_id, alert.ack_at, alert.ack_note = user.id, now, (note or None)
+OUTCOMES = {"appel_ras": "Patient appelé, RAS", "consultation": "Consultation programmée",
+            "urgences": "Orienté vers les urgences / 15", "fausse_alerte": "Fausse alerte (électrode, artefact)",
+            "autre": "Autre"}
+
+
+def acknowledge(db: Session, alert: Alert, user: User, note: Optional[str], now: datetime,
+                outcome: Optional[str] = None) -> None:
+    alert.ack_by_id, alert.ack_at, alert.ack_note, alert.ack_outcome = user.id, now, (note or None), outcome
     alert.status = "close" if alert.resolved_at else "acquittee"
     if alert.status == "close":
         alert.closed_at = now
     audit.record(db, "acquittement", actor=user, patient_id=alert.patient_id,
-                 details={"alerte": alert.id, "note": note or ""})
+                 details={"alerte": alert.id, "conduite": OUTCOMES.get(outcome or "", ""), "note": note or ""})
 
 
 # ---------- réglages envoyés au holter ----------

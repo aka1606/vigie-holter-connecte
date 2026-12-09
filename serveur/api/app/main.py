@@ -6,7 +6,8 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse
 
 from .config import get_settings
 from .db import SessionLocal, get_engine, init_db, utcnow
@@ -60,6 +61,19 @@ async def security_headers(request: Request, call_next):
     if get_settings().cookie_secure:
         h["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
+
+
+FIELD_HINT = {"low": "La limite basse doit être entre 30 et 100 bpm.",
+              "high": "La limite haute doit être entre 80 et 220 bpm."}
+
+
+@app.exception_handler(RequestValidationError)
+async def readable_validation(request: Request, exc: RequestValidationError):
+    """Message d'erreur en français, lisible par le médecin, au lieu du détail technique."""
+    err = exc.errors()[0] if exc.errors() else {}
+    field = (err.get("loc") or [""])[-1]
+    msg = FIELD_HINT.get(field) or str(err.get("msg", "Saisie invalide.")).removeprefix("Value error, ")
+    return JSONResponse(status_code=422, content={"detail": msg[0].upper() + msg[1:]})
 
 
 for r in (auth.router, care.router, journal.router, admin.router, internal.router):

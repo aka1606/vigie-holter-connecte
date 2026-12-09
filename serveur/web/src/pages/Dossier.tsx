@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { api, type Patient, type Uplink } from '../lib/api'
 import { usePolling, useAuth } from '../lib/auth'
 import { ddmm_hhmm, hhmm, KIND_LABEL, minutesBetween, toDate } from '../lib/format'
@@ -7,6 +7,8 @@ import { Layout } from '../components/Layout'
 import { Trend } from '../components/Trend'
 import { BigRate } from '../components/Limits'
 import { Heart3D } from '../components/Heart3D'
+import { AckPanel } from '../components/AckPanel'
+import { Settings } from '../components/Settings'
 
 const PERIODS = [{ k: '8 h', h: 8 }, { k: '24 h', h: 24 }, { k: '7 j', h: 168 }]
 const localInput = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16)
@@ -18,14 +20,16 @@ export function Dossier() {
   const [hours, setHours] = useState<number | null>(8)
   const [range, setRange] = useState(() => ({ start: new Date(Date.now() - 8 * 3600e3), end: new Date() }))
   const [ups, setUps] = useState<Uplink[]>([])
-  const [note, setNote] = useState('')
-  const [msg, setMsg] = useState<string | null>(null)
+  const location = useLocation()
 
   useEffect(() => { if (hours) setRange({ start: new Date(Date.now() - hours * 3600e3), end: new Date() }) }, [hours, p?.last_uplink?.received_at])
   useEffect(() => {
     api<Uplink[]>(`/patients/${id}/uplinks?start=${range.start.toISOString()}&end=${range.end.toISOString()}`).then(setUps).catch(() => setUps([]))
   }, [id, range])
   useEffect(() => { if (p) document.title = `${p.display_name} · Vigie` }, [p])
+  useEffect(() => {
+    if (p && location.hash === '#reglages') document.getElementById('reglages')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [p?.id, location.hash])
 
   const fcAlert = p?.open_alerts.find((a) => a.kind.startsWith('fc_'))
   const anyAlert = fcAlert ?? p?.open_alerts[0]
@@ -40,27 +44,6 @@ export function Dossier() {
   const lu = p.last_uplink
   const color = fcAlert ? 'var(--red)' : p.status === 'importante' ? 'var(--amber)' : 'var(--green)'
   const isDoc = me?.role === 'medecin'
-  const ack = async () => {
-    if (!anyAlert) return
-    try { await api(`/alerts/${anyAlert.id}/ack`, { method: 'POST', json: { note: note || null } }); setNote(''); reload() }
-    catch (e) { setMsg((e as Error).message) }
-  }
-  const saveLimits = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    const f = new FormData(e.currentTarget)
-    try {
-      await api(`/patients/${p.id}/limits`, { method: 'PUT', json: { low: Number(f.get('low')), high: Number(f.get('high')) } })
-      setMsg('Limites envoyées : appliquées après le prochain envoi du holter.'); reload()
-    } catch (err) { setMsg((err as Error).message) }
-  }
-  const saveRhythm = async (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault()
-    const f = new FormData(e.currentTarget)
-    try {
-      await api(`/patients/${p.id}/rhythm`, { method: 'PUT', json: { mode: f.get('mode'), duration_min: Number(f.get('duration')) } })
-      setMsg('Rythme envoyé au holter.'); reload()
-    } catch (err) { setMsg((err as Error).message) }
-  }
   const summary = (title: string, meta: string) => (
     <summary style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 18px', padding: '18px 0' }}>
       <span style={{ fontWeight: 600, color: 'var(--white)' }}>{title}</span><span className="mono" style={{ fontSize: 12.5, color: 'var(--mute)' }}>{meta}</span>
@@ -91,17 +74,16 @@ export function Dossier() {
           <div>DERNIER ENVOI<div className="mono" style={{ fontSize: 20, color: 'var(--white)' }}>{lu ? hhmm(lu.received_at) : '—'} <span style={{ fontSize: 13, color: 'var(--mute)' }}>{lu ? `${minutesBetween(toDate(lu.received_at), new Date())} min` : ''}</span></div></div>
           <div>LIAISON LORA<div className="mono" style={{ fontSize: 20, color: 'var(--white)', whiteSpace: 'nowrap' }}>{lu?.rssi ?? '—'} <span style={{ fontSize: 13, color: 'var(--mute)' }}>dBm · SNR {lu?.snr ?? '—'} dB</span></div></div>
         </div>
-        {isDoc && anyAlert && (
-          <div style={{ flex: '0 1 260px', display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <input className="field" placeholder="Note (facultatif)" aria-label="Note d'acquittement" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />
-            <button className="btn primary" style={{ minHeight: 48 }} onClick={ack}>Acquitter</button>
-            {p.phone && <a className="btn" href={`tel:${p.phone}`}>Appeler le patient</a>}
-            <div className="mono" style={{ fontSize: 12, color: 'var(--mute)' }}>{anyAlert.escalated_at ? `garde prévenue à ${hhmm(anyAlert.escalated_at)}` : anyAlert.escalate_at ? `garde à ${hhmm(anyAlert.escalate_at)}` : ''}</div>
+        {anyAlert && (
+          <div style={{ flex: '0 1 280px', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {isDoc && <AckPanel alertId={anyAlert.id} patient={p.display_name} onDone={reload} />}
+            {p.phone && <a className="btn" href={`tel:${p.phone}`}>Appeler le patient · {p.phone}</a>}
+            <div className="mono" style={{ fontSize: 12, color: anyAlert.escalated_at ? 'var(--red)' : 'var(--mute)' }}>{anyAlert.escalated_at ? `garde prévenue à ${hhmm(anyAlert.escalated_at)}` : anyAlert.escalate_at ? `sans prise en charge, garde prévenue à ${hhmm(anyAlert.escalate_at)}` : ''}</div>
           </div>
         )}
       </section>
       {lu?.hr_mean ? <p className="mono" style={{ margin: '-10px 0 18px', fontSize: 11.5, color: 'var(--dim)' }}>le cœur bat au rythme de la FC moyenne du dernier envoi ({hhmm(lu.received_at)}), pas en temps réel</p> : null}
-      {msg && <div role="status" style={{ marginBottom: 14, color: 'var(--cyan)', fontSize: 13.5 }}>{msg}</div>}
+      {isDoc && <Settings p={p} onSaved={reload} />}
 
       <section aria-label="Tendance" style={{ borderTop: '1px solid var(--line)', padding: '22px 0 26px' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 14 }}>
@@ -144,34 +126,6 @@ export function Dossier() {
         </div>
       </details>
 
-      {isDoc && (
-        <details style={{ borderTop: '1px solid var(--line)' }}>
-          {summary('Limites et rythme', `${p.limits.high} / ${p.limits.low} · ${p.limits.state === 'applied' ? `confirmées v${p.limits.version}` : `en attente du holter (v${p.limits.version})`} · ${p.interval_min} min`)}
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '24px 56px', paddingBottom: 26 }}>
-            <form onSubmit={saveLimits} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div style={{ display: 'flex', gap: 14 }}>
-                <label className="caps" style={{ color: 'var(--mute)', display: 'flex', flexDirection: 'column', gap: 6 }}>LIMITE HAUTE
-                  <input className="field mono" name="high" type="number" min={80} max={220} defaultValue={p.limits.high} style={{ width: 110, fontSize: 20 }} /></label>
-                <label className="caps" style={{ color: 'var(--mute)', display: 'flex', flexDirection: 'column', gap: 6 }}>LIMITE BASSE
-                  <input className="field mono" name="low" type="number" min={30} max={100} defaultValue={p.limits.low} style={{ width: 110, fontSize: 20 }} /></label>
-              </div>
-              <button className="btn">Envoyer au holter</button>
-              <span className="mono" style={{ fontSize: 12, color: 'var(--dim)' }}>appliqué après le prochain envoi · ≤ {p.interval_min} min</span>
-            </form>
-            <form onSubmit={saveRhythm} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-              <div className="caps" style={{ color: 'var(--mute)' }}>RYTHME DES ENVOIS</div>
-              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <label className="btn" style={{ gap: 8, fontWeight: 500 }}><input type="radio" name="mode" value="normal" defaultChecked={p.interval_min === 10} />Normal · 10 min</label>
-                <label className="btn" style={{ gap: 8, fontWeight: 500 }}><input type="radio" name="mode" value="renforce" defaultChecked={p.interval_min === 5} />Renforcé · 5 min</label>
-              </div>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, color: 'var(--mute)' }}>pendant
-                <select className="field" name="duration" defaultValue="120" style={{ minHeight: 40 }}><option value="60">1 h</option><option value="120">2 h</option><option value="360">6 h</option></select>puis retour auto à 10 min</label>
-              <button className="btn">Envoyer au holter</button>
-              {p.reinforced_until && <span className="mono" style={{ fontSize: 12, color: 'var(--cyan)' }}>renforcé jusqu'à {hhmm(p.reinforced_until)}</span>}
-            </form>
-          </div>
-        </details>
-      )}
     </Layout>
   )
 }

@@ -12,7 +12,7 @@ export const KIND_LABEL: Record<string, string> = {
 }
 export const SEVERITY_LABEL: Record<string, string> = { critique: 'CRITIQUE', importante: 'IMPORTANTE', info: 'INFO', stable: 'STABLE' }
 export const EVENT_LABEL: Record<string, string> = {
-  alerte: 'Alerte', mail_referent: 'Mail au référent', escalade: 'Escalade à la garde', acquittement: 'Alerte acquittée',
+  alerte: 'Alerte', mail_referent: 'Mail au référent', escalade: 'Escalade à la garde', acquittement: 'Prise en charge',
   alerte_close: 'Alerte close', signal_retabli: 'Signal rétabli', limites_modifiees: 'Limites modifiées',
   limites_confirmees: 'Limites confirmées par le holter', rythme_modifie: 'Rythme modifié', renforce_termine: 'Fin du rythme renforcé',
   connexion: 'Connexion', connexion_echec: 'Échec de connexion', connexion_refusee: 'Connexion refusée', mfa_echec: 'Code MFA incorrect',
