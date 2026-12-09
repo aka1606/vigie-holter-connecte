@@ -1,0 +1,208 @@
+"""Logique de surveillance : réception des trames, alertes, escalade, réglages."""
+import base64
+import logging
+from datetime import datetime, timedelta
+from typing import Optional
+
+import httpx
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from .. import audit, mailer
+from ..config import get_settings
+from ..models import Alert, Downlink, Holter, Patient, Uplink, User
+from ..payload import (PORT_LIMITS, PORT_RHYTHM, UplinkData, encode_limits, encode_rhythm)
+
+log = logging.getLogger("vigie.monitoring")
+FC_KINDS = ("fc_basse", "fc_haute")
+
+
+def open_alert(db: Session, patient: Patient, kind: str) -> Optional[Alert]:
+    return db.execute(select(Alert).where(Alert.patient_id == patient.id, Alert.kind == kind,
+                                          Alert.status != "close")).scalars().first()
+
+
+def _notify_new_alert(db: Session, alert: Alert, now: datetime) -> None:
+    patient = alert.patient
+    referent: Optional[User] = patient.referent
+    if referent and referent.active and referent.available:
+        mailer.alert_mail(referent.email, escalated=False)
+        audit.record(db, "mail_referent", patient_id=patient.id, details={"alerte": alert.id})
+    else:
+        # Pas de référent disponible : la garde est prévenue tout de suite.
+        alert.escalated_at = now
+        mailer.alert_mail(get_settings().garde_email, escalated=True)
+        audit.record(db, "escalade", patient_id=patient.id,
+                     details={"alerte": alert.id, "motif": "référent absent ou non désigné"})
+
+
+def raise_alert(db: Session, patient: Patient, kind: str, severity: str, now: datetime,
+                value: Optional[int] = None, limit: Optional[int] = None) -> Alert:
+    s = get_settings()
+    alert = Alert(patient=patient, patient_id=patient.id, kind=kind, severity=severity, started_at=now,
+                  value=value, limit=limit, escalate_at=now + timedelta(minutes=s.escalation_minutes))
+    db.add(alert)
+    db.flush()
+    audit.record(db, "alerte", patient_id=patient.id,
+                 details={"alerte": alert.id, "type": kind, "niveau": severity, "valeur": value, "limite": limit})
+    _notify_new_alert(db, alert, now)
+    return alert
+
+
+def _confirm_limits(db: Session, patient: Patient, version: Optional[int], now: datetime) -> None:
+    if patient.thr_state != "pending" or version is None:
+        return
+    if version == patient.thr_version % 16:
+        patient.thr_state = "applied"
+        for dl in db.execute(select(Downlink).where(Downlink.patient_id == patient.id, Downlink.kind == "limites",
+                                                    Downlink.status.in_(("a_pousser", "poussee")))).scalars():
+            dl.status, dl.confirmed_at = "confirmee", now
+        pending = open_alert(db, patient, "reglage_non_applique")
+        if pending:
+            pending.status, pending.closed_at = "close", now
+        audit.record(db, "limites_confirmees", patient_id=patient.id,
+                     details={"basse": patient.thr_low, "haute": patient.thr_high, "version": patient.thr_version})
+
+
+def process_uplink(db: Session, holter: Holter, data: UplinkData, now: datetime, *, f_cnt=None,
+                   rssi=None, snr=None, gateway_id=None, raw_hex: str = "") -> Uplink:
+    patient = db.execute(select(Patient).where(Patient.holter_id == holter.id, Patient.active)).scalar_one_or_none()
+    up = Uplink(patient_id=patient.id if patient else None, holter_id=holter.id, received_at=now, f_cnt=f_cnt,
+                msg_type=data.msg_type, hr_mean=data.hr_mean, hr_min=data.hr_min, hr_max=data.hr_max,
+                state=data.state, irregular=data.irregular, pause=data.pause, thr_version=data.thr_version,
+                quality=data.quality, rssi=rssi, snr=snr, gateway_id=gateway_id, raw=raw_hex)
+    db.add(up)
+    holter.last_seen_at = now
+    if patient is None:
+        return up
+
+    _confirm_limits(db, patient, data.thr_version, now)
+
+    lost = open_alert(db, patient, "perte_signal")
+    if lost and lost.status == "ouverte":
+        lost.resolved_at = now
+    elif lost:
+        lost.status, lost.closed_at = "close", now
+    if lost:
+        audit.record(db, "signal_retabli", patient_id=patient.id, details={"alerte": lost.id})
+
+    if data.state in FC_KINDS:
+        if not open_alert(db, patient, data.state):
+            low = data.state == "fc_basse"
+            value = (data.hr_min if low else data.hr_max) or data.hr_mean
+            raise_alert(db, patient, data.state, "critique", now, value=value,
+                        limit=patient.thr_low if low else patient.thr_high)
+    elif data.state == "normal":
+        for kind in FC_KINDS:
+            a = open_alert(db, patient, kind)
+            if a is None:
+                continue
+            if a.status == "acquittee":
+                a.status, a.closed_at = "close", now
+                audit.record(db, "alerte_close", patient_id=patient.id, details={"alerte": a.id})
+            elif a.resolved_at is None:
+                a.resolved_at = now  # reste à acquitter, mais affichée comme revenue dans les limites
+    return up
+
+
+def acknowledge(db: Session, alert: Alert, user: User, note: Optional[str], now: datetime) -> None:
+    alert.ack_by_id, alert.ack_at, alert.ack_note = user.id, now, (note or None)
+    alert.status = "close" if alert.resolved_at else "acquittee"
+    if alert.status == "close":
+        alert.closed_at = now
+    audit.record(db, "acquittement", actor=user, patient_id=alert.patient_id,
+                 details={"alerte": alert.id, "note": note or ""})
+
+
+# ---------- réglages envoyés au holter ----------
+
+def push_downlink(db: Session, dl: Downlink, device_id: str, now: datetime) -> bool:
+    s = get_settings()
+    body = {"device_id": device_id, "f_port": dl.port,
+            "frm_payload": base64.b64encode(bytes.fromhex(dl.payload_hex)).decode(), "priority": "HIGH"}
+    dl.attempts += 1
+    try:
+        r = httpx.post(s.nodered_downlink_url, json=body, timeout=5,
+                       headers={"Authorization": f"Bearer {s.nodered_token}"})
+        r.raise_for_status()
+    except httpx.HTTPError as exc:
+        log.warning("downlink %s non poussé : %s", dl.id, exc)
+        return False
+    dl.status, dl.pushed_at = "poussee", now
+    return True
+
+
+def request_limits(db: Session, patient: Patient, low: int, high: int, user: User, now: datetime) -> Downlink:
+    old = (patient.thr_low, patient.thr_high)
+    patient.thr_low, patient.thr_high = low, high
+    patient.thr_version += 1
+    patient.thr_state = "pending"
+    for prev in db.execute(select(Downlink).where(Downlink.patient_id == patient.id, Downlink.kind == "limites",
+                                                  Downlink.status.in_(("a_pousser", "poussee")))).scalars():
+        prev.status = "abandonnee"  # remplacé par le nouveau réglage
+    dl = Downlink(patient_id=patient.id, kind="limites", port=PORT_LIMITS,
+                  payload_hex=encode_limits(low, high).hex(), version=patient.thr_version,
+                  requested_by_id=user.id, requested_at=now)
+    db.add(dl)
+    db.flush()
+    audit.record(db, "limites_modifiees", actor=user, patient_id=patient.id,
+                 details={"avant": list(old), "apres": [low, high], "version": patient.thr_version})
+    if patient.holter:
+        push_downlink(db, dl, patient.holter.ttn_device_id, now)
+    return dl
+
+
+def request_rhythm(db: Session, patient: Patient, reinforced: bool, duration_min: int, user: User,
+                   now: datetime) -> Downlink:
+    if reinforced:
+        patient.interval_min, patient.reinforced_until = 5, now + timedelta(minutes=duration_min)
+        payload = encode_rhythm(5, duration_min)
+    else:
+        patient.interval_min, patient.reinforced_until = 10, None
+        payload = encode_rhythm(10, 0)
+    dl = Downlink(patient_id=patient.id, kind="rythme", port=PORT_RHYTHM, payload_hex=payload.hex(),
+                  requested_by_id=user.id, requested_at=now)
+    db.add(dl)
+    db.flush()
+    audit.record(db, "rythme_modifie", actor=user, patient_id=patient.id,
+                 details={"intervalle_min": patient.interval_min, "duree_min": duration_min if reinforced else 0})
+    if patient.holter:
+        push_downlink(db, dl, patient.holter.ttn_device_id, now)
+    return dl
+
+
+# ---------- tâches périodiques ----------
+
+def tick(db: Session, now: datetime) -> None:
+    s = get_settings()
+
+    for alert in db.execute(select(Alert).where(Alert.status == "ouverte", Alert.escalated_at.is_(None),
+                                                Alert.escalate_at <= now)).scalars():
+        alert.escalated_at = now
+        mailer.alert_mail(s.garde_email, escalated=True)
+        audit.record(db, "escalade", patient_id=alert.patient_id,
+                     details={"alerte": alert.id, "motif": f"{s.escalation_minutes} min sans acquittement"})
+
+    limit = now - timedelta(minutes=s.signal_loss_minutes)
+    for patient in db.execute(select(Patient).where(Patient.active, Patient.holter_id.is_not(None))).scalars():
+        seen = patient.holter.last_seen_at
+        if seen and seen <= limit and not open_alert(db, patient, "perte_signal"):
+            raise_alert(db, patient, "perte_signal", "importante", now)
+        if patient.reinforced_until and patient.reinforced_until <= now:
+            patient.interval_min, patient.reinforced_until = 10, None  # le holter revient seul à 10 min
+            audit.record(db, "renforce_termine", patient_id=patient.id)
+
+    retry_before = now - timedelta(minutes=s.downlink_retry_minutes)
+    for dl in db.execute(select(Downlink).where(Downlink.status.in_(("a_pousser", "poussee")),
+                                                Downlink.requested_at <= retry_before)).scalars():
+        patient = db.get(Patient, dl.patient_id)
+        if dl.kind == "rythme" and dl.status == "poussee":
+            dl.status = "confirmee"  # pas d'accusé pour le rythme : on considère la livraison suffisante
+            continue
+        if dl.attempts >= 3:
+            dl.status = "abandonnee"
+            if not open_alert(db, patient, "reglage_non_applique"):
+                raise_alert(db, patient, "reglage_non_applique", "importante", now)
+            continue
+        if patient.holter and (dl.pushed_at is None or dl.pushed_at <= retry_before):
+            push_downlink(db, dl, patient.holter.ttn_device_id, now)
