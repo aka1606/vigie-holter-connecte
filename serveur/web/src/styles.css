@@ -1,6 +1,6 @@
 :root {
   --bg: #0A0B0D; --line: #1B1D21; --line2: #2A2E34; --txt: #E6E8EB; --white: #FFFFFF;
-  --mute: #7D838C; --mute2: #A3A9B1; --dim: #59606A;
+  --mute: #7D838C; --mute2: #A3A9B1; --dim: #737A85;
   --red: #FF4D55; --amber: #F5B83D; --green: #35C77B; --cyan: #4FB3D9;
   --sans: 'IBM Plex Sans', system-ui, sans-serif; --mono: 'IBM Plex Mono', ui-monospace, monospace;
   color-scheme: dark;

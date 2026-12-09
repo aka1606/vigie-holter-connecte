@@ -16,10 +16,22 @@ import { Patients } from './pages/Patients'
 import { Dossier } from './pages/Dossier'
 import { Journal } from './pages/Journal'
 
+function AdminPending() {
+  const { logout } = useAuth()
+  return (
+    <div className="wrap" style={{ paddingTop: 80, maxWidth: 640 }}>
+      <h1 style={{ color: 'var(--white)', fontSize: 24 }}>Administration</h1>
+      <p style={{ color: 'var(--mute2)' }}>Le compte administrateur gère les comptes, les holters et les associations patient–holter. Il n'a pas accès aux données médicales. Les écrans d'administration arrivent dans la prochaine version.</p>
+      <button className="btn" onClick={logout}>Déconnexion</button>
+    </div>
+  )
+}
+
 function App() {
   const { me, loading } = useAuth()
   if (loading) return null
   if (!me) return <Login />
+  if (me.role === 'admin') return <AdminPending />
   return (
     <Routes>
       <Route path="/" element={<Urgences />} />

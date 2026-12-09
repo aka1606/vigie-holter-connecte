@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from .. import audit
 from ..db import get_db, utcnow
-from ..deps import current_user, require_medecin
+from ..deps import require_medecin
 from ..models import Alert, Patient, Transfer, Uplink, User
 from ..services import monitoring
 
@@ -66,7 +66,7 @@ def _patient_json(db: Session, p: Patient) -> dict:
 # ---------- urgences ----------
 
 @router.get("/alerts")
-def urgent(user: User = Depends(current_user), db: Session = Depends(get_db)):
+def urgent(user: User = Depends(require_medecin), db: Session = Depends(get_db)):
     q = select(Alert).join(Patient).where(Alert.status == "ouverte")
     if user.role != "admin":
         # le référent voit ses alertes ; tout médecin voit celles déjà escaladées à la garde
@@ -103,7 +103,7 @@ def ack(alert_id: int, body: AckIn, user: User = Depends(require_medecin), db: S
 # ---------- patients ----------
 
 @router.get("/patients")
-def my_patients(scope: Literal["mine", "unassigned"] = "mine", user: User = Depends(current_user),
+def my_patients(scope: Literal["mine", "unassigned"] = "mine", user: User = Depends(require_medecin),
                 db: Session = Depends(get_db)):
     q = select(Patient).where(Patient.active)
     if scope == "unassigned":
@@ -119,13 +119,13 @@ def my_patients(scope: Literal["mine", "unassigned"] = "mine", user: User = Depe
 
 
 @router.get("/patients/{patient_id}")
-def patient_detail(patient_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def patient_detail(patient_id: int, user: User = Depends(require_medecin), db: Session = Depends(get_db)):
     return _patient_json(db, _patient_for(db, patient_id, user))
 
 
 @router.get("/patients/{patient_id}/uplinks")
 def patient_uplinks(patient_id: int, start: datetime = Query(...), end: datetime = Query(...),
-                    user: User = Depends(current_user), db: Session = Depends(get_db)):
+                    user: User = Depends(require_medecin), db: Session = Depends(get_db)):
     p = _patient_for(db, patient_id, user)
     start, end = start.replace(tzinfo=None), end.replace(tzinfo=None)
     if end <= start or end - start > timedelta(days=31):

@@ -42,7 +42,8 @@ export function Dossier() {
   if (!p) return <Layout><div style={{ padding: '24px 0', color: 'var(--mute)' }}>Chargement…</div></Layout>
 
   const lu = p.last_uplink
-  const color = fcAlert ? 'var(--red)' : p.status === 'importante' ? 'var(--amber)' : 'var(--green)'
+  const outOfRange = lu ? lu.state === 'fc_basse' || lu.state === 'fc_haute' : false
+  const color = outOfRange ? 'var(--red)' : lu?.hr_mean == null ? 'var(--dim)' : 'var(--green)'
   const isDoc = me?.role === 'medecin'
   const summary = (title: string, meta: string) => (
     <summary style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'baseline', gap: '4px 18px', padding: '18px 0' }}>
@@ -60,12 +61,12 @@ export function Dossier() {
           <div style={{ fontSize: 13.5, color: 'var(--mute)' }}>{p.holter ?? 'sans holter'} · référent {p.referent ?? '—'}{p.phone ? ` · ${p.phone}` : ''}</div>
         </div>
         {anyAlert && <span className="caps" style={{ marginLeft: 'auto', color: anyAlert.severity === 'critique' ? 'var(--red)' : 'var(--amber)', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-          <span className="sq" style={{ background: anyAlert.severity === 'critique' ? 'var(--red)' : 'var(--amber)' }} />{anyAlert.severity.toUpperCase()} · {KIND_LABEL[anyAlert.kind].toUpperCase()} DEPUIS {hhmm(anyAlert.started_at)}</span>}
+          <span className="sq" style={{ background: anyAlert.severity === 'critique' ? 'var(--red)' : 'var(--amber)' }} />{anyAlert.severity.toUpperCase()} · {KIND_LABEL[anyAlert.kind].toUpperCase()} DEPUIS {hhmm(anyAlert.started_at)}{anyAlert.resolved_at ? ` · REVENU DANS LES LIMITES À ${hhmm(anyAlert.resolved_at)}` : ''}</span>}
       </div>
 
       <section aria-label="Fréquence cardiaque" style={{ borderTop: '1px solid var(--line)', padding: '24px 0', display: 'flex', flexWrap: 'wrap', gap: '24px 44px', alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flex: 'none' }}>
-          {lu?.hr_mean ? <Heart3D bpm={lu.hr_mean} size={110} color={fcAlert ? '#e0262f' : '#c9323a'} /> : null}
+          {lu?.hr_mean ? <Heart3D bpm={lu.hr_mean} size={110} color={outOfRange ? '#e0262f' : '#b8323a'} /> : null}
           <BigRate value={lu?.hr_mean ?? null} low={p.limits.low} high={p.limits.high} color={color} size={100} />
         </div>
         <div style={{ flex: '1 1 260px', display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '14px 24px', fontSize: 12, color: 'var(--mute)' }}>

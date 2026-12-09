@@ -19,6 +19,7 @@ function AlertRow({ a, onDone }: { a: Alert; onDone: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [a.id, a.last_uplink?.received_at])
   const color = COLOR[a.severity]
+  const fcColor = a.last_uplink && a.last_uplink.state === 'normal' ? 'var(--green)' : color
   const left = a.escalate_at ? minutesBetween(new Date(), toDate(a.escalate_at)) : null
   const signal = a.kind === 'perte_signal' || a.kind === 'reglage_non_applique'
   const lu = a.last_uplink
@@ -36,7 +37,7 @@ function AlertRow({ a, onDone }: { a: Alert; onDone: () => void }) {
         </div>
       ) : (
         <>
-          <div style={{ flex: '0 0 auto' }}><BigRate value={lu?.hr_mean ?? a.value} low={a.limits?.low ?? 50} high={a.limits?.high ?? 120} color={color} /></div>
+          <div style={{ flex: '0 0 auto' }}><BigRate value={lu?.hr_mean ?? a.value} low={a.limits?.low ?? 50} high={a.limits?.high ?? 120} color={fcColor} /></div>
           <div style={{ flex: '1 1 240px' }}>
             <Trend uplinks={ups} low={a.limits?.low ?? 50} high={a.limits?.high ?? 120} start={start} end={end} height={64} alertFrom={a.started_at} accent={color} label={`FC des 6 dernières heures du patient ${a.patient_code}`} />
             <div className="mono" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: 'var(--dim)', marginTop: 4 }}><span>−6 h</span><span>limite {a.limit ?? '—'} · valeur {a.value ?? '—'}</span><span>{lu ? hhmm(lu.received_at) : ''}</span></div>
@@ -47,7 +48,7 @@ function AlertRow({ a, onDone }: { a: Alert; onDone: () => void }) {
         {me?.role === 'medecin' && <AckPanel alertId={a.id} patient={`Patient ${a.patient_code}`} onDone={onDone} />}
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5 }}>
           <span className="mono" style={{ fontSize: 12, color: 'var(--mute)' }}>
-            {a.escalated_at ? <span style={{ color: 'var(--red)' }}>garde prévenue {hhmm(a.escalated_at)}</span> : left !== null ? <>garde prévenue dans <span style={{ color: 'var(--white)' }}>{Math.max(0, left)} min</span></> : null}
+            {a.escalated_at ? <span style={{ color: 'var(--red)' }}>garde prévenue {hhmm(a.escalated_at)}</span> : left !== null ? (left <= 0 ? <span style={{ color: 'var(--red)' }}>garde prévenue imminente</span> : <>garde prévenue dans <span style={{ color: 'var(--white)' }}>{left} min</span></>) : null}
           </span>
           <span style={{ display: 'flex', gap: 14 }}>
             {!signal && <Link className="link" to={`/patients/${a.patient_id}#reglages`}>Limites</Link>}

@@ -107,3 +107,10 @@ def test_message_erreur_lisible(app_db, world):
     c = login(client(app_db), "durand@hopital.test", {})
     r = c.put(f"/api/v1/patients/{world['patient'].id}/limits", json={"low": 10, "high": 120})
     assert r.status_code == 422 and r.json()["detail"] == "La limite basse doit être entre 30 et 100 bpm."
+
+
+def test_admin_ne_voit_pas_les_donnees_medicales(app_db, world):
+    c = login(client(app_db), "admin@hopital.test", {})
+    assert c.get("/api/v1/patients").status_code == 403
+    assert c.get("/api/v1/alerts").status_code == 403
+    assert c.get(f"/api/v1/patients/{world['patient'].id}/uplinks?start=2026-01-01T00:00:00&end=2026-01-02T00:00:00").status_code == 403
