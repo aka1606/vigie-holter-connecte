@@ -106,3 +106,11 @@ Les tests couvrent le décodage des trames, la connexion (verrouillage, rejeu du
 Fait : chaîne de mesure et détection du pouls, liaison LoRa avec The Things Network dans les deux sens, API, site du médecin, journal.
 
 En cours : flux Node-RED entre The Things Network et l'API, passage de la Pi à la trame de 6 octets, déploiement avec Docker Compose (PostgreSQL, Mailpit, Node-RED, reverse proxy HTTPS), écrans d'administration.
+
+## Vue 3D interactive
+
+[![Vue 3D du système](docs/captures/vue-3d.gif)](docs/vue-3d/index.html)
+
+Une maquette 3D du système, du simulateur jusqu'au téléphone du médecin, avec cinq scénarios guidés pas à pas : journée normale, alerte de FC basse, escalade à la garde, changement des limites à distance et surveillance renforcée. On fait tourner la scène à la souris, on clique sur un appareil pour voir son rôle, et les messages circulent avec la couleur de leur type (ECG local, montée, alerte, réglage).
+
+Elle tient dans une seule page sans serveur ni dépendance externe : ouvrir `docs/vue-3d/index.html` dans un navigateur suffit. Les bibliothèques three.js et OrbitControls (licence MIT) sont incluses dans `docs/vue-3d/lib/`.

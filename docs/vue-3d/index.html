@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Connected Holter ECG – 3D model</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f4f5f7;--card:#fff;--ink:#14171c;--mute:#5d6672;--line:#e3e6ea;--blue:#2563eb;--red:#e11d48;--violet:#7c3aed;--green:#059669;--amber:#d97706;--shadow:0 1px 2px rgba(16,24,40,.06),0 6px 20px rgba(16,24,40,.07)}
+:root[data-theme=dark],:root[data-theme=light]{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+header{padding:22px max(3vw,16px) 4px;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:10px 24px}
+h1{font-size:clamp(22px,2.6vw,30px);font-weight:700;letter-spacing:-.02em;margin:0;line-height:1.15}
+header p{margin:4px 0 0;color:var(--mute);max-width:640px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.dot{width:9px;height:9px;border-radius:50%;display:inline-block}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;padding:14px max(3vw,16px) 28px}
+.stage{position:relative;height:min(78vh,780px);min-height:460px;border-radius:16px;overflow:hidden;background:#eef0f3;box-shadow:var(--shadow);border:1px solid var(--line)}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#labels{position:absolute;inset:0;pointer-events:none}
+.lab{position:absolute;transform:translate(-50%,-100%);pointer-events:auto;cursor:pointer;background:rgba(255,255,255,.94);border:1px solid var(--line);color:var(--ink);font-size:12.5px;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap;box-shadow:0 1px 3px rgba(16,24,40,.08);transition:opacity .25s,border-color .25s}
+.lab:hover{border-color:#b8c0cc}
+.lab.on{border-color:var(--blue);color:var(--blue)}
+.lab.dim{opacity:.35}
+.zone{position:absolute;transform:translate(-50%,-50%);pointer-events:none;color:#8a93a0;font-size:11.5px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+.hint{position:absolute;left:14px;top:12px;font-size:12.5px;color:var(--mute);background:rgba(255,255,255,.8);padding:4px 10px;border-radius:999px}
+.pop{position:absolute;left:14px;top:46px;width:min(300px,calc(100% - 28px));background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);padding:12px 14px;font-size:13.5px;display:none}
+.pop.on{display:block}
+.pop h3{margin:0 0 4px;font-size:15px}
+.pop p{margin:0;color:var(--mute)}
+.pop .tag{margin-top:8px;font-size:12.5px;color:var(--blue);font-weight:600}
+.x{position:absolute;right:6px;top:6px;width:30px;height:30px;border:0;background:none;color:var(--mute);font-size:18px;cursor:pointer;border-radius:8px}
+.x:hover{background:#f0f2f5}
+.step{position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:16px 16px 14px;display:none}
+.step.on{display:block}
+.step .top{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12.5px;color:var(--mute);padding-right:28px}
+.step .time{font-variant-numeric:tabular-nums;background:#f0f2f5;color:var(--ink);padding:2px 8px;border-radius:6px;font-weight:600}
+.step h3{margin:10px 0 6px;font-size:18px;letter-spacing:-.01em;line-height:1.3}
+.back{background:none;border:0;color:var(--mute);font-weight:600;font-size:13px;padding:6px 2px;margin-bottom:8px;cursor:pointer}
+.back:hover{color:var(--ink)}
+.prog{height:4px;background:#eef0f3;border-radius:4px;overflow:hidden;margin-top:12px}
+.prog i{display:block;height:100%;border-radius:4px;transition:width .3s}
+.listing.off{display:none}
+.step p{margin:0;color:#3b434e}
+.meter{margin-top:10px;font-size:12.5px;color:var(--mute)}
+.meter .bar{height:8px;background:#eef0f3;border-radius:6px;overflow:hidden;margin:4px 0 2px}
+.meter i{display:block;height:100%;background:var(--blue);border-radius:6px;transition:width .5s}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:16px}
+.dots{display:flex;gap:5px}
+.dots b{width:7px;height:7px;border-radius:50%;background:#d6dae0}
+.dots b.on{background:var(--ink)}
+.nav .btns{display:flex;gap:8px}
+button{font:inherit}
+.btn{font-weight:600;font-size:14px;border-radius:10px;padding:9px 14px;min-height:40px;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink)}
+.btn:hover{background:#f6f7f9}
+.btn.pri{background:var(--ink);color:#fff;border-color:var(--ink)}
+.btn.pri:hover{background:#2b313a}
+.btn:disabled{opacity:.4;cursor:default}
+button:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+aside h2{font-size:13px;font-weight:600;color:var(--mute);margin:2px 2px 10px;text-transform:uppercase;letter-spacing:.06em}
+.tours{display:grid;gap:10px}
+.tour{text-align:left;width:100%;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.04);display:grid;grid-template-columns:30px 1fr;gap:2px 12px;align-items:start;color:var(--ink)}
+.tour:hover{border-color:#c5ccd6}
+.tour.on{border-color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.tour .n{grid-row:span 2;width:30px;height:30px;border-radius:9px;display:grid;place-items:center;font-weight:700;font-size:14px;color:#fff}
+.tour strong{font-size:14.5px}
+.tour span{font-size:13px;color:var(--mute)}
+.small{font-size:13px;color:var(--mute)}
+.about{margin-top:16px;font-size:13px;color:var(--mute);padding:0 2px}
+.about b{color:var(--ink);font-weight:600}
+@media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}.stage{height:64vh}}
+@media(prefers-reduced-motion:reduce){.lab,.meter i{transition:none}}
+</style>
+</head>
+<body>
+<header>
+ <div>
+  <h1>Connected Holter ECG</h1>
+  <p>Remote heart monitoring over LoRaWAN, from the patient's home to the doctor's phone. Rotate the model, or follow a guided scenario.</p>
+ </div>
+ <div class="legend" aria-label="Legend">
+  <span><i class="dot" style="background:#059669"></i>ECG on the device</span>
+  <span><i class="dot" style="background:#2563eb"></i>Uplink</span>
+  <span><i class="dot" style="background:#e11d48"></i>Alert</span>
+  <span><i class="dot" style="background:#7c3aed"></i>Downlink (settings)</span>
+ </div>
+</header>
+<div class="layout">
+ <div class="stage" id="stage">
+  <canvas id="c" aria-label="3D model of the connected Holter system"></canvas>
+  <div id="labels"></div>
+  <div class="hint" id="hint">Drag to rotate · scroll to zoom · click a device</div>
+  <div class="pop" id="pop" role="dialog" aria-live="polite"><button class="x" id="popX" aria-label="Close">×</button><h3 id="popT"></h3><p id="popP"></p><div class="tag" id="popR"></div></div>
+ </div>
+ <aside>
+  <div class="listing" id="listing">
+   <h2>Guided scenarios</h2>
+   <div class="tours" id="tours"></div>
+   <div class="about"><b>Under the hood.</b> The Things Uno (RN2483 LoRa module), Raspberry Pi 2, The Things Network (EU868), hospital server with Node-RED, a database and an alert engine. ECG data from the MIT-BIH arrhythmia database.</div>
+  </div>
+  <button class="back" id="stepX" hidden>← All scenarios</button>
+  <div class="step" id="step" aria-live="polite">
+   <div class="top"><span id="stepK"></span><span class="time" id="stepTime"></span></div>
+   <div class="prog"><i id="progI"></i></div>
+   <h3 id="stepT"></h3>
+   <p id="stepP"></p>
+   <div class="meter" id="meter" hidden><div id="meterL"></div><div class="bar"><i id="meterI"></i></div><div id="meterS"></div></div>
+   <div class="nav"><span class="small" id="stepN"></span><div class="btns"><button class="btn" id="prev">Back</button><button class="btn pri" id="next">Next</button></div></div>
+  </div>
+ </aside>
+</div>
+<script src="lib/three.min.js"></script>
+<script src="lib/OrbitControls.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const stage=$('stage'),cv=$('c');
+const C={blue:0x2563eb,red:0xe11d48,violet:0x7c3aed,green:0x059669};
+
+const R=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));
+R.outputEncoding=THREE.sRGBEncoding;R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.05;
+R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+const S=new THREE.Scene();
+S.background=new THREE.Color(0xeef0f3);
+const cam=new THREE.PerspectiveCamera(40,1,0.1,200);
+const ctl=new THREE.OrbitControls(cam,cv);
+ctl.enableDamping=true;ctl.maxPolarAngle=Math.PI*0.47;ctl.minDistance=4;ctl.maxDistance=42;
+S.add(new THREE.HemisphereLight(0xffffff,0xaab3bf,0.42));
+const sun=new THREE.DirectionalLight(0xffffff,0.95);sun.position.set(-8,18,12);sun.castShadow=true;
+sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-18,right:18,top:14,bottom:-14,near:1,far:50});sun.shadow.radius=4;sun.shadow.bias=-0.0005;S.add(sun);
+const fill=new THREE.DirectionalLight(0xffffff,0.18);fill.position.set(10,8,-6);S.add(fill);
+
+const mat=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:0.65,metalness:0.05},o));
+function mesh(g,c,x,y,z,p,o){const m=new THREE.Mesh(g,mat(c,o));m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;(p||S).add(m);return m}
+const box=(w,h,d,c,x,y,z,p,o)=>mesh(new THREE.BoxGeometry(w,h,d),c,x,y,z,p,o);
+const cyl=(r,h,c,x,y,z,p,o)=>mesh(new THREE.CylinderGeometry(r,r,h,24),c,x,y,z,p,o);
+const sph=(r,c,x,y,z,p,o)=>mesh(new THREE.SphereGeometry(r,20,16),c,x,y,z,p,o);
+function grp(x,y,z){const g=new THREE.Group();g.position.set(x,y,z);S.add(g);return g}
+const V=(x,y,z)=>new THREE.Vector3(x,y,z);
+
+// ground and plinths
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(140,140),new THREE.ShadowMaterial({opacity:0.1}));ground.rotation.x=-Math.PI/2;ground.position.y=-0.32;ground.receiveShadow=true;S.add(ground);
+box(8.4,0.3,5.8,0xe3d3bd,-4,-0.17,1.2);
+box(7.4,0.3,5.2,0xcdd8e6,9.9,-0.17,2);
+const bld=box(2.4,3.2,2.4,0xe9ecf0,3,1.28,-3);
+for(let i=0;i<3;i++)for(let j=0;j<2;j++){const w=box(0.45,0.5,0.02,0x9fb0c4,2.4+j*1.1,0.5+i*0.95,-1.79);w.castShadow=false}
+
+// ECG simulator (Pico board)
+const pico=grp(-6.8,0.05,0.5);
+box(1.7,0.08,1.2,0x23885a,0,0.04,0,pico);
+box(1.05,0.1,0.42,0x3fbf6e,-0.15,0.13,-0.25,pico);
+box(0.22,0.08,0.22,0x222222,-0.2,0.21,-0.25,pico);
+box(0.3,0.08,0.3,0x1a1a1a,0.35,0.12,0.2,pico);
+cyl(0.11,0.34,0xcfcfcf,0.8,0.18,0.35,pico,{metalness:0.6,roughness:0.3}).rotation.z=Math.PI/2;
+
+// The Things Uno
+const ard=grp(-3.7,0.05,-0.4);
+box(2.7,0.1,2.1,0x1f7a8c,0,0.05,0,ard);
+box(2.2,0.18,0.16,0x1b1b1b,0,0.18,-0.92,ard);box(2.2,0.18,0.16,0x1b1b1b,0,0.18,0.92,ard);
+box(0.5,0.08,0.5,0x222222,-0.5,0.14,0.1,ard);
+box(0.85,0.16,0.85,0xd9dde2,0.6,0.18,-0.15,ard,{metalness:0.7,roughness:0.3});
+cyl(0.035,1.7,0x2b2b2b,0.95,1.0,-0.55,ard);
+const tip=sph(0.08,0xf5b301,0.95,1.86,-0.55,ard);
+box(0.4,0.22,0.35,0xcfcfcf,-1.25,0.18,0.5,ard,{metalness:0.7});
+
+// Raspberry Pi 2
+const pi=grp(-3.4,0.05,2.7);
+box(2.6,0.1,1.7,0x2f9a4a,0,0.05,0,pi);
+box(1.9,0.16,0.14,0x1b1b1b,-0.15,0.16,-0.72,pi);
+box(0.55,0.06,0.55,0x333333,-0.2,0.13,0.05,pi);
+box(0.5,0.5,0.62,0xd0d4d9,1.08,0.32,-0.45,pi,{metalness:0.7,roughness:0.35});
+box(0.5,0.5,0.62,0xd0d4d9,1.08,0.32,0.2,pi,{metalness:0.7,roughness:0.35});
+box(0.55,0.45,0.55,0xc4c8ce,1.06,0.3,0.72,pi,{metalness:0.6});
+
+// gateway on the campus roof
+const gw=grp(3,2.9,-3);
+box(0.9,0.9,0.55,0xffffff,0,0.45,0,gw);
+cyl(0.05,1.5,0x333333,0.2,1.65,0,gw);
+const gwLed=sph(0.06,0x16a34a,-0.25,0.7,0.29,gw,{emissive:0x16a34a,emissiveIntensity:0.5});
+
+// The Things Network cloud
+const cloud=grp(6.6,6.4,-1.4);
+[[0,0,0,1],[0.9,-0.1,0.2,0.75],[-0.9,-0.15,0.1,0.7],[0.3,0.45,-0.2,0.7],[-0.35,0.35,0.3,0.6]].forEach(([x,y,z,r])=>{const s=sph(r,0xf7f9fc,x,y,z,cloud,{roughness:0.95});s.castShadow=false});
+const badge=sph(0.22,C.violet,1.15,0.65,0.6,cloud,{emissive:C.violet,emissiveIntensity:0.6});badge.visible=false;
+
+// screens
+function screen(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=4;return{c,x:c.getContext('2d'),t}}
+const scrM=screen(640,400),scrP=screen(256,512),scrO=screen(320,200);
+function display(w,h,tex,p,x,y,z){const g=new THREE.Group();g.position.set(x,y,z);p.add(g);box(w+0.12,h+0.12,0.07,0x23272e,0,0,0,g);const s=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tex.t,toneMapped:false}));s.position.z=0.04;g.add(s);return g}
+
+// hospital server rack
+const rack=grp(7.6,0.05,1.0);
+box(1.3,2.8,1.3,0x2b2f36,0,1.4,0,rack,{metalness:0.3,roughness:0.5});
+const rackLeds=[];
+for(let i=0;i<5;i++){box(1.1,0.36,0.04,0x3a404a,0,0.45+i*0.5,0.66,rack,{metalness:0.4});rackLeds.push(sph(0.04,0x22c55e,0.42,0.45+i*0.5,0.7,rack,{emissive:0x22c55e,emissiveIntensity:0.4}))}
+
+// doctor's workstation
+const ws=grp(10.1,0.05,2.6);ws.rotation.y=-0.2;
+cyl(0.07,0.9,0xb4bac2,0,0.45,0,ws,{metalness:0.5});box(0.9,0.05,0.6,0xb4bac2,0,0.03,0,ws,{metalness:0.5});
+display(2.5,1.56,scrM,ws,0,1.7,0);
+
+// doctor's phone (on a small stand)
+const ph=grp(12.2,0.05,3.4);ph.rotation.y=-0.45;
+box(0.6,0.1,0.5,0xd5dae1,0,0.05,0,ph);
+const phG=display(0.7,1.4,scrP,ph,0,0.85,0);phG.rotation.x=-0.12;
+
+// hospital on-call desk
+const oc=grp(7.4,0.05,3.7);oc.rotation.y=0.35;
+cyl(0.05,0.5,0xb4bac2,0,0.25,0,oc,{metalness:0.5});box(0.6,0.04,0.4,0xb4bac2,0,0.02,0,oc,{metalness:0.5});
+display(1.3,0.82,scrO,oc,0,0.92,0);
+const beacon=sph(0.14,0xf2b8c4,-0.85,0.18,0.25,oc,{emissive:C.red,emissiveIntensity:0});
+
+// cables
+function tube(pts,c,r){const cu=new THREE.CatmullRomCurve3(pts.map(p=>V(...p)));const m=new THREE.Mesh(new THREE.TubeGeometry(cu,48,r,8),mat(c));m.castShadow=true;S.add(m);return{cu,m}}
+const wire=tube([[-5.95,0.25,0.85],[-5.4,0.6,0.5],[-4.9,0.5,-0.6],[-4.6,0.3,-1.25]],0xf2c400,0.04);
+tube([[-5.95,0.22,0.95],[-5.3,0.5,0.7],[-4.7,0.45,-0.5],[-4.4,0.3,-1.25]],0x2b2b2b,0.035);
+const usb=tube([[-4.95,0.25,0.1],[-5.2,0.6,1.3],[-3.6,0.7,2.1],[-2.32,0.45,2.4]],0x4a4f57,0.05);
+
+// paths
+const Q=(a,b,c)=>new THREE.QuadraticBezierCurve3(a,b,c);
+const P={
+ usb:usb.cu,
+ radio:Q(V(-2.75,1.95,-0.95),V(0,7.2,-3),V(3.2,4.8,-3)),
+ net:Q(V(3.2,4.8,-3),V(4.6,6.8,-2.8),V(6.0,6.3,-1.4)),
+ srv:Q(V(6.6,5.7,-1.4),V(7.9,5,-0.2),V(7.6,2.9,1.0)),
+ web:Q(V(8.25,2.2,1.4),V(9.2,3.2,1.8),V(10.05,2.0,2.62)),
+ mail:Q(V(8.25,1.8,1.5),V(10.6,3.9,2.4),V(12.15,1.2,3.4)),
+ oncall:Q(V(7.6,1.6,1.7),V(7.3,3.4,2.8),V(7.45,1.2,3.6))
+};
+const lines={};
+for(const k in P){if(k==='usb')continue;const g=new THREE.BufferGeometry().setFromPoints(P[k].getPoints(60));const l=new THREE.Line(g,new THREE.LineDashedMaterial({color:0xaab2bd,dashSize:0.18,gapSize:0.14,transparent:true,opacity:0.6}));l.computeLineDistances();S.add(l);lines[k]=l}
+function lightLines(map){for(const k in lines){const l=lines[k],c=map&&map[k];l.material.color.setHex(c||0xaab2bd);l.material.opacity=c?0.95:0.35}}
+
+// halos under highlighted devices
+const HALO={};
+function halo(k,x,z,r,y){const m=new THREE.Mesh(new THREE.RingGeometry(r,r+0.09,64),new THREE.MeshBasicMaterial({color:C.blue,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false}));m.rotation.x=-Math.PI/2;m.position.set(x,y??0.03,z);S.add(m);HALO[k]=m}
+
+// devices
+const DEV={
+ pico:{n:'ECG simulator',p:[-6.8,0.8,0.5],h:[-6.8,0.5,1.2],t:'A Raspberry Pi Pico replays real ECG recordings (MIT-BIH) and outputs them as an analog voltage, exactly like electrodes would.',r:'Analog signal · continuous'},
+ ard:{n:'LoRa board',p:[-3.7,2.4,-0.4],h:[-3.7,-0.4,1.5],t:'The Things Uno (Arduino Leonardo + Microchip RN2483). Samples the ECG 360 times per second, streams it to the Pi over USB, and transmits over LoRa when the Pi asks.',r:'USB 360 samples/s · LoRa on demand'},
+ pi:{n:'Raspberry Pi',p:[-3.4,1.2,2.7],h:[-3.4,2.7,1.6],t:'Edge analysis: detects each heartbeat, computes the heart rate, keeps the full ECG locally and decides when a radio message is worth sending.',r:'Runs in Docker · raw ECG never leaves home'},
+ gw:{n:'LoRaWAN gateway',p:[3,5.2,-3],h:[3,-3,1.9,-0.29],t:'The campus gateway listens on 868 MHz and forwards frames to The Things Network over the internet. It cannot read them: they are encrypted.',r:'Radio → internet'},
+ ttn:{n:'The Things Network',p:[6.6,7.75,-1.4],h:[6.6,-1.4,1.4,-0.29],t:'LoRaWAN network server. Checks and decrypts frames, adds signal quality, and holds the doctor\'s settings until the device next transmits.',r:'MQTT over TLS to the hospital'},
+ srv:{n:'Hospital server',p:[7.6,3.45,1.0],h:[7.6,1.0,1.2],t:'Node-RED ingests messages, the database stores readings and the audit log, the alert engine sends emails, and the API serves the doctor\'s web app. Runs on a PC for testing; in production it would be hosted by the hospital or a certified health-data host (HDS).',r:'Outbound connections only, no open port'},
+ ws:{n:'Doctor\'s computer',p:[10.1,2.85,2.6],h:[10.1,2.6,1.4],t:'Web app: patients sorted by urgency, patient record with history, thresholds and monitoring mode.',r:'HTTPS'},
+ ph:{n:'Doctor\'s phone',p:[12.2,1.75,3.4],h:[12.2,3.4,0.7],t:'Same web app on mobile, plus the alert email. One tap on "Seen" acknowledges an alert.',r:'HTTPS + email'},
+ oc:{n:'Hospital on-call',p:[7.0,1.3,3.9],h:[7.4,3.7,0.85],t:'Shared on-call mailbox. Receives an alert only if the referring doctor has not acknowledged it within 15 minutes.',r:'Escalation path'}
+};
+const L=$('labels');
+for(const k in DEV){const d=DEV[k];d.v=V(...d.p);const e=document.createElement('button');e.className='lab';e.textContent=d.n;e.onclick=()=>info(k);L.appendChild(e);d.el=e;halo(k,d.h[0],d.h[1],d.h[2],d.h[3])}
+const ZONES=[{t:'Patient\'s home',v:V(-4,-0.02,4.6)},{t:'LoRaWAN network',v:V(3,-0.3,-0.9)},{t:'Hospital',v:V(9.9,-0.02,5.1)}];
+ZONES.forEach(z=>{const e=document.createElement('div');e.className='zone';e.textContent=z.t;L.appendChild(e);z.el=e});
+function info(k){const d=DEV[k];$('popT').textContent=d.n;$('popP').textContent=d.t;$('popR').textContent=d.r;$('pop').classList.add('on');for(const j in DEV)DEV[j].el.classList.toggle('on',j===k||(tour&&cur().hl.includes(j)))}
+$('popX').onclick=()=>{$('pop').classList.remove('on');applyHL()};
+
+// packets
+const packets=[],rings=[];
+const geoS=new THREE.SphereGeometry(1,16,12);
+function go(key,o={}){return new Promise(res=>{const g=new THREE.Group();const core=new THREE.Mesh(geoS,new THREE.MeshBasicMaterial({color:o.color||C.blue}));const glow=new THREE.Mesh(geoS,new THREE.MeshBasicMaterial({color:o.color||C.blue,transparent:true,opacity:0.22,depthWrite:false}));const s=o.size||0.11;core.scale.setScalar(s);glow.scale.setScalar(s*2.2);g.add(core,glow);S.add(g);packets.push({path:P[key],dur:o.dur||1.2,t:0,g,rev:o.rev,done:res})})}
+function ring(pos,color){const m=new THREE.Mesh(new THREE.TorusGeometry(0.2,0.025,8,40),new THREE.MeshBasicMaterial({color,transparent:true}));m.position.copy(pos);m.rotation.x=Math.PI/2;S.add(m);rings.push({m,t:0})}
+const wait=s=>new Promise(r=>setTimeout(r,s*1000));
+const tipW=()=>tip.getWorldPosition(V(0,0,0));
+const dots=[];for(let i=0;i<16;i++){const m=new THREE.Mesh(geoS,new THREE.MeshBasicMaterial({color:C.green}));m.scale.setScalar(0.075);S.add(m);dots.push({m,o:i/16})}
+let token=0;
+function clearAnim(){token++;packets.splice(0).forEach(k=>{S.remove(k.g);k.done()});rings.splice(0).forEach(r=>S.remove(r.m))}
+function flashRack(){rackLeds.forEach(l=>l.material.emissiveIntensity=2.2)}
+
+// shared flows
+async function uplink(tk,color,to){
+ await go('usb',{rev:true,color,dur:0.7,size:0.07});if(tk!==token)return;
+ ring(tipW(),color);gwLed.material.emissiveIntensity=1.6;
+ await go('radio',{color,dur:1.6,size:0.13});if(tk!==token||to==='gw')return;
+ await go('net',{color,dur:0.9});if(tk!==token||to==='ttn')return;
+ await go('srv',{color,dur:1.1});if(tk!==token)return;flashRack();
+ if(to==='srv')return;
+ await go('web',{color,dur:0.6,size:0.08});
+}
+
+// state shown on the screens
+const BASE={bpm:72,status:'ok',lo:50,hi:120,ver:1,thr:'applied',mode:'10 min',esc:false,mailed:false,pending:false};
+let st={...BASE};
+function rr(c,x,y,w,h,r){c.beginPath();c.roundRect?c.roundRect(x,y,w,h,r):c.rect(x,y,w,h)}
+function draw(){
+ const c=scrM.x,W=640,H=400;
+ c.fillStyle='#ffffff';c.fillRect(0,0,W,H);
+ c.fillStyle='#14171c';c.font='700 26px Inter,sans-serif';c.fillText('Patients',28,48);
+ c.fillStyle='#5d6672';c.font='500 17px Inter,sans-serif';c.fillText('sorted by urgency',140,48);
+ const p1={ok:['#059669','Normal'],alert:['#e11d48','Low heart rate'],seen:['#d97706','Alert seen'],esc:['#e11d48','Escalated']}[st.esc&&st.status==='alert'?'esc':st.status];
+ const rows=[[p1[0],'Patient 1 · live device',st.bpm+' bpm',p1[1]],['#d97706','Patient 3','—','No data 25 min'],['#059669','Patient 2','71 bpm','Normal'],['#059669','Patient 4','66 bpm','Normal']];
+ if(st.status==='ok'){rows.splice(0,2,rows[1],rows[0])}
+ rows.forEach((r,i)=>{const y=72+i*66;c.fillStyle='#f6f7f9';rr(c,28,y,584,54,10);c.fill();c.fillStyle=r[0];rr(c,28,y,8,54,4);c.fill();
+  c.fillStyle='#14171c';c.font='600 20px Inter,sans-serif';c.fillText(r[1],52,y+34);
+  c.fillStyle=r[0];c.font='600 17px Inter,sans-serif';c.textAlign='right';c.fillText(r[3],468,y+34);
+  c.fillStyle='#14171c';c.font='700 20px Inter,sans-serif';c.fillText(r[2],596,y+34);c.textAlign='left'});
+ const tl={applied:'Applied',pending:'Waiting for device',sent:'Sent, awaiting confirmation'}[st.thr];
+ c.fillStyle=st.thr==='applied'?'#5d6672':'#7c3aed';c.font='600 16px Inter,sans-serif';
+ c.fillText('Patient 1 · thresholds '+st.lo+'–'+st.hi+' bpm · '+tl+' · reports every '+st.mode,28,H-22);
+ scrM.t.needsUpdate=true;
+ const p=scrP.x;p.fillStyle='#ffffff';p.fillRect(0,0,256,512);
+ p.fillStyle='#14171c';p.font='700 22px Inter,sans-serif';p.fillText('My patients',18,46);
+ const al=st.status!=='ok';
+ p.fillStyle=al?(st.status==='seen'?'#fff4e5':'#fde8ec'):'#e7f6f0';rr(p,14,70,228,150,14);p.fill();
+ p.fillStyle=al?(st.status==='seen'?'#b45309':'#e11d48'):'#047857';p.font='700 17px Inter,sans-serif';
+ p.fillText(st.status==='alert'?'Low heart rate':st.status==='seen'?'Alert seen':'Normal',28,102);
+ p.font='700 40px Inter,sans-serif';p.fillText(st.bpm+' bpm',28,150);
+ p.fillStyle='#5d6672';p.font='500 14px Inter,sans-serif';p.fillText('Patient 1',28,180);
+ if(st.status==='alert'){p.fillStyle='#14171c';rr(p,28,186,100,28,8);p.fill();p.fillStyle='#fff';p.font='600 14px Inter,sans-serif';p.fillText('Seen',60,205)}
+ [['#fff4e5','#b45309','Patient 3 · no data'],['#e7f6f0','#047857','Patient 2 · 71 bpm'],['#e7f6f0','#047857','Patient 4 · 66 bpm']].forEach((r,i)=>{const y=236+i*70;p.fillStyle=r[0];rr(p,14,y,228,58,12);p.fill();p.fillStyle=r[1];p.font='600 15px Inter,sans-serif';p.fillText(r[2],28,y+35)});
+ if(st.mailed){p.fillStyle='#14171c';rr(p,14,452,228,46,12);p.fill();p.fillStyle='#fff';p.font='600 14px Inter,sans-serif';p.fillText('✉  New alert – log in',28,481)}
+ scrP.t.needsUpdate=true;
+ const o=scrO.x;o.fillStyle=st.esc?'#fde8ec':'#ffffff';o.fillRect(0,0,320,200);
+ o.fillStyle='#14171c';o.font='700 22px Inter,sans-serif';o.fillText('On-call inbox',20,40);
+ o.fillStyle=st.esc?'#e11d48':'#5d6672';o.font='600 17px Inter,sans-serif';
+ o.fillText(st.esc?'1 unacknowledged alert':'No escalated alert',20,90);
+ if(st.esc){o.fillStyle='#5d6672';o.font='500 15px Inter,sans-serif';o.fillText('Patient 1 · open in web app',20,122)}
+ scrO.t.needsUpdate=true;
+ badge.visible=st.pending;beacon.material.emissiveIntensity=st.esc?0.9:0;
+}
+
+// guided scenarios
+const CAM={
+ all:[[1,13.5,21.5],[3.2,3.4,0.6]],
+ home:[[-7,6.5,10.5],[-4.4,0.6,1]],
+ pi:[[-1.6,5.4,9.5],[-3.6,0.6,1.6]],
+ radio:[[-5.5,8.5,15],[0,2.8,-1]],
+ net:[[0,9,13.5],[4.6,4.6,-1.8]],
+ srv:[[3.6,6.5,12.5],[8,2.4,0.8]],
+ doc:[[7,5.5,13],[10.8,1.4,1.8]],
+ hosp:[[5,7.5,14.5],[10,1.8,1.2]],
+ up:[[-1,11,19],[2.8,3,-0.5]],
+ back:[[2,10,17.5],[6.2,3.6,0]]
+};
+const TOURS=[
+ {k:'Normal day',d:'How one reading travels',c:'#2563eb',steps:[
+  {t:'08:00',T:'The big picture',p:'A patient wears the Holter at home. The heart signal is analysed right there; only a tiny summary travels by radio to the hospital.',cam:'all',hl:[],run:async tk=>{await uplink(tk,C.blue)}},
+  {t:'08:00',T:'Capturing the heartbeat',p:'The simulator replays a real ECG as an analog signal. The LoRa board samples it 360 times per second and streams every sample to the Raspberry Pi over USB.',cam:'home',hl:['pico','ard'],lines:{}},
+  {t:'08:00',T:'Analysis at the edge',p:'The Pi detects each beat and computes the heart rate. The full ECG stays on the device: it is far too large for the radio, and it never needs to leave the patient\'s home.',cam:'pi',hl:['pi']},
+  {t:'08:10',T:'A 6-byte summary every 10 minutes',p:'The Pi asks the LoRa board to send the mean, min and max heart rate, a status code and the threshold version. Each message is about 0.05 s on air.',cam:'radio',hl:['ard','gw'],lines:{radio:C.blue},meter:{l:'Daily airtime',v:7.4,s:'≈ 7 s used out of the 30 s per day allowed by The Things Network'},run:async tk=>{await uplink(tk,C.blue,'gw')}},
+  {t:'08:10',T:'Through the LoRaWAN network',p:'The campus gateway forwards the encrypted frame to The Things Network, which checks it, decrypts it and adds signal quality.',cam:'net',hl:['gw','ttn'],lines:{net:C.blue},run:async tk=>{ring(V(3.2,4.8,-3),C.blue);await go('net',{color:C.blue,dur:1.2})}},
+  {t:'08:10',T:'Stored at the hospital',p:'The hospital server subscribes to The Things Network over MQTT with TLS. The connection goes out from the hospital, so no port is opened to the internet.',cam:'srv',hl:['ttn','srv'],lines:{srv:C.blue},run:async tk=>{await go('srv',{color:C.blue,dur:1.3});flashRack()}},
+  {t:'08:10',T:'On the doctor\'s screen',p:'The doctor sees all their patients, sorted by urgency, on a computer or a phone. Patient 3 is flagged because nothing has arrived for 25 minutes.',cam:'doc',hl:['ws','ph'],lines:{web:C.blue},run:async tk=>{await go('web',{color:C.blue,dur:0.8,size:0.08})}}
+ ]},
+ {k:'Low heart rate alert',d:'From the heart to the doctor\'s phone',c:'#e11d48',steps:[
+  {t:'14:02',T:'The heart rate drops',p:'Patient 1\'s heart rate falls to 38 bpm, below their 50 bpm threshold.',cam:'home',hl:['pico','pi'],s:{bpm:38}},
+  {t:'14:02',T:'Confirm before alerting',p:'The Pi waits for 10 seconds below the threshold before raising an alert. This filters out a single missed beat or a loose electrode.',cam:'pi',hl:['pi'],s:{bpm:38}},
+  {t:'14:02',T:'Sent right away',p:'An alert does not wait for the next 10-minute slot: an urgent message goes out immediately. At most one urgent message per minute, to protect the radio budget.',cam:'up',hl:['ard','gw','ttn','srv'],lines:{radio:C.red,net:C.red,srv:C.red},s:{bpm:38},run:async tk=>{await uplink(tk,C.red,'srv')}},
+  {t:'14:03',T:'The alert appears',p:'The server marks Patient 1 as urgent. Their card moves to the top of the list, in red.',cam:'doc',hl:['srv','ws'],lines:{web:C.red},s:{bpm:38,status:'alert'},run:async tk=>{flashRack();await go('web',{color:C.red,dur:0.8,size:0.08})}},
+  {t:'14:03',T:'An email to the referring doctor',p:'The email contains no medical data, only a prompt to log in. Health information stays inside the secure web app.',cam:'doc',hl:['srv','ph'],lines:{mail:C.red},s:{bpm:38,status:'alert',mailed:true},run:async tk=>{await go('mail',{color:C.red,dur:1.1,size:0.09})}},
+  {t:'14:05',T:'The doctor taps "Seen"',p:'The doctor acknowledges the alert and can add a note. Every action is timestamped in the audit log.',cam:'doc',hl:['ph','ws'],lines:{web:C.green},s:{bpm:38,status:'seen',mailed:true},run:async tk=>{await go('web',{color:C.green,dur:0.8,size:0.08,rev:true});flashRack()}}
+ ]},
+ {k:'Nobody responds',d:'Escalation to the on-call team',c:'#d97706',steps:[
+  {t:'02:14',T:'An alert at night',p:'An alert is raised and emailed to the referring doctor, who may be asleep or in surgery.',cam:'hosp',hl:['srv','ph'],lines:{mail:C.red},s:{bpm:36,status:'alert',mailed:true},run:async tk=>{flashRack();await go('mail',{color:C.red,dur:1.1,size:0.09})}},
+  {t:'02:29',T:'15 minutes, no answer',p:'The server keeps a timer on every open alert. After 15 minutes without "Seen", it escalates.',cam:'srv',hl:['srv'],s:{bpm:36,status:'alert',mailed:true}},
+  {t:'02:29',T:'The on-call team is notified',p:'The alert goes to the hospital\'s shared on-call mailbox, which is always staffed. No alert can stay unread.',cam:'hosp',hl:['srv','oc'],lines:{oncall:C.red},s:{bpm:36,status:'alert',mailed:true,esc:true},run:async tk=>{await go('oncall',{color:C.red,dur:1.1,size:0.09})}},
+  {t:'02:31',T:'Handled and logged',p:'The on-call doctor acknowledges the alert. The audit log records who was notified, when, and who responded.',cam:'hosp',hl:['oc','srv'],lines:{oncall:C.green},s:{bpm:36,status:'seen',mailed:true,esc:true},run:async tk=>{await go('oncall',{color:C.green,dur:1.1,size:0.08,rev:true});flashRack()}}
+ ]},
+ {k:'Change thresholds remotely',d:'Sending settings back to the device',c:'#7c3aed',steps:[
+  {t:'10:00',T:'The doctor adjusts the threshold',p:'For this patient, the doctor lowers the low threshold from 50 to 45 bpm in the web app.',cam:'doc',hl:['ws'],s:{lo:45,thr:'pending',ver:1}},
+  {t:'10:00',T:'Waiting at The Things Network',p:'The server queues a 2-byte message. A LoRaWAN class A device only listens right after it transmits, so the message waits in the network.',cam:'back',hl:['srv','ttn'],lines:{srv:C.violet},s:{lo:45,thr:'pending',pending:true},run:async tk=>{await go('srv',{color:C.violet,dur:1.2,rev:true})}},
+  {t:'10:07',T:'The next uplink opens a window',p:'When the device sends its regular report, it briefly listens. The Things Network delivers the waiting message in that window.',cam:'up',hl:['ard','gw','ttn'],lines:{radio:C.violet,net:C.violet},s:{lo:45,thr:'pending',pending:true},run:async tk=>{await uplink(tk,C.blue,'ttn');if(tk!==token)return;badge.visible=false;await go('net',{color:C.violet,dur:0.9,rev:true});if(tk!==token)return;await go('radio',{color:C.violet,dur:1.6,rev:true});if(tk!==token)return;await go('usb',{color:C.violet,dur:0.7,size:0.07})}},
+  {t:'10:07',T:'Applied on the device',p:'The LoRa board hands the new thresholds to the Pi, which applies them immediately and increases the settings version to 2.',cam:'pi',hl:['ard','pi'],s:{lo:45,thr:'sent',ver:2},run:async tk=>{await go('usb',{color:C.violet,dur:0.9,size:0.07})}},
+  {t:'10:17',T:'Confirmed on screen',p:'The next report carries version 2, so the web app shows "Applied". Without that confirmation, the server would send the setting again.',cam:'up',hl:['pi','srv','ws'],lines:{radio:C.blue,net:C.blue,srv:C.blue,web:C.blue},s:{lo:45,thr:'applied',ver:2},run:async tk=>{await uplink(tk,C.blue)}}
+ ]},
+ {k:'Reinforced monitoring',d:'Closer follow-up for a limited time',c:'#059669',steps:[
+  {t:'16:00',T:'Closer follow-up for 2 hours',p:'After a worrying episode, the doctor switches to one report every 5 minutes, for 2 hours only.',cam:'doc',hl:['ws'],s:{mode:'5 min (2 h)'}},
+  {t:'16:05',T:'More frequent reports',p:'The setting reaches the device like any other. Reports now go out twice as often, which doubles the daily radio use.',cam:'radio',hl:['ard','gw'],lines:{radio:C.blue},meter:{l:'Daily airtime',v:14.7,s:'≈ 15 s per day at this pace, still within the 30 s limit'},s:{mode:'5 min (2 h)'},run:async tk=>{await uplink(tk,C.blue,'gw');if(tk!==token)return;await wait(0.6);if(tk!==token)return;await uplink(tk,C.blue,'gw')}},
+  {t:'18:00',T:'Back to normal on its own',p:'After 2 hours the device returns to 10-minute reports by itself. No extra radio message is needed, and nobody has to remember to switch it off.',cam:'all',hl:['pi'],meter:{l:'Daily airtime',v:7.4,s:'Back to ≈ 7 s per day'},s:{mode:'10 min'}}
+ ]}
+];
+
+let tour=null,idx=0;
+const cur=()=>tour.steps[idx];
+const tl=$('tours');
+TOURS.forEach((t,i)=>{const b=document.createElement('button');b.className='tour';b.innerHTML='<i class="n"></i><strong></strong><span></span>';b.querySelector('.n').textContent=i+1;b.querySelector('.n').style.background=t.c;b.querySelector('strong').textContent=t.k;b.querySelector('span').textContent=t.d+' · '+t.steps.length+' steps';b.onclick=()=>start(i);tl.appendChild(b);t.btn=b});
+
+let camFrom=null,camTo=null,camT=1;
+function fly(key){const [p,t]=CAM[key];camFrom=[cam.position.clone(),ctl.target.clone()];camTo=[V(...p),V(...t)];camT=0}
+function applyHL(){const hl=tour?cur().hl:[];for(const k in DEV){const on=hl.includes(k);DEV[k].el.classList.toggle('on',on);DEV[k].el.classList.toggle('dim',!!tour&&hl.length>0&&!on);HALO[k].userData.on=on}}
+let loopTimer=null;
+function show(){
+ clearAnim();clearTimeout(loopTimer);
+ const s=cur();st={...BASE,...(s.s||{})};draw();
+ $('stepK').textContent=tour.k;
+ $('stepTime').textContent=s.t;$('stepT').textContent=s.T;$('stepP').textContent=s.p;
+ const m=$('meter');if(s.meter){m.hidden=false;$('meterL').textContent=s.meter.l;$('meterI').style.width=(s.meter.v/30*100)+'%';$('meterS').textContent=s.meter.s}else m.hidden=true;
+ $('progI').style.width=((idx+1)/tour.steps.length*100)+'%';$('progI').style.background=tour.c;$('stepN').textContent=(idx+1)+' / '+tour.steps.length;
+ $('prev').disabled=idx===0;$('next').textContent=idx===tour.steps.length-1?'Finish':'Next';
+ lightLines(s.lines);applyHL();fly(s.cam);
+ if(s.run){const tk=token;const rep=async()=>{await wait(0.9);if(tk!==token)return;await s.run(tk);if(tk!==token)return;loopTimer=setTimeout(rep,1800)};rep()}
+}
+function start(i){tour=TOURS[i];idx=0;TOURS.forEach(t=>t.btn.classList.toggle('on',t===tour));$('step').classList.add('on');$('listing').classList.add('off');$('stepX').hidden=false;$('pop').classList.remove('on');$('hint').style.display='none';show()}
+function stop(){tour=null;clearAnim();clearTimeout(loopTimer);TOURS.forEach(t=>t.btn.classList.remove('on'));$('step').classList.remove('on');$('listing').classList.remove('off');$('stepX').hidden=true;$('hint').style.display='';st={...BASE};draw();lightLines(null);applyHL();fly('all');ambient()}
+$('next').onclick=()=>{if(idx<tour.steps.length-1){idx++;show()}else stop()};
+$('prev').onclick=()=>{if(idx>0){idx--;show()}};
+$('stepX').onclick=stop;
+addEventListener('keydown',e=>{if(!tour)return;if(e.key==='ArrowRight')$('next').click();else if(e.key==='ArrowLeft')$('prev').click();else if(e.key==='Escape')stop()});
+function ambient(){const tk=token;const rep=async()=>{if(tk!==token||tour)return;await uplink(tk,C.blue);if(tk!==token||tour)return;loopTimer=setTimeout(rep,4000)};loopTimer=setTimeout(rep,1500)}
+
+// render loop
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.fov=w<640?52:40;cam.updateProjectionMatrix()}
+new ResizeObserver(resize).observe(stage);resize();
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ease=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+let last=performance.now(),beat=0;
+cam.position.set(...CAM.all[0]);ctl.target.set(...CAM.all[1]);
+function loop(now){
+ const dt=Math.min(0.1,(now-last)/1000);last=now;
+ if(camT<1){camT=reduce?1:Math.min(1,camT+dt/1.3);const e=ease(camT);cam.position.lerpVectors(camFrom[0],camTo[0],e);ctl.target.lerpVectors(camFrom[1],camTo[1],e)}
+ for(let i=packets.length-1;i>=0;i--){const k=packets[i];k.t+=dt/k.dur;if(k.t>=1){S.remove(k.g);packets.splice(i,1);k.done();continue}k.g.position.copy(k.path.getPoint(k.rev?1-k.t:k.t))}
+ for(let i=rings.length-1;i>=0;i--){const r=rings[i];r.t+=dt;const s=1+r.t*6;r.m.scale.set(s,s,s);r.m.material.opacity=Math.max(0,1-r.t/1.2);if(r.t>1.2){S.remove(r.m);rings.splice(i,1)}}
+ dots.forEach(d=>{const u=reduce?d.o:(d.o+now/1500)%1;d.m.position.copy(P.usb.getPoint(u))});
+ beat+=dt*st.bpm/60;const bp=beat%1;wire.m.material.emissive.setHex(0xf2c400);wire.m.material.emissiveIntensity=bp<0.1?0.8:0.05;
+ gwLed.material.emissiveIntensity=Math.max(0.5,gwLed.material.emissiveIntensity-dt*1.5);
+ rackLeds.forEach(l=>l.material.emissiveIntensity=Math.max(0.4,l.material.emissiveIntensity-dt*1.5));
+ const pulse=0.55+0.3*Math.sin(now/260);
+ for(const k in HALO){const m=HALO[k];const tgt=m.userData.on?pulse*0.7:0;m.material.opacity+= (tgt-m.material.opacity)*Math.min(1,dt*8)}
+ if(st.pending)badge.scale.setScalar(1+0.15*Math.sin(now/200));
+ if(st.esc)beacon.material.emissiveIntensity=0.5+0.5*Math.abs(Math.sin(now/250));
+ ctl.update();R.render(S,cam);
+ const w=stage.clientWidth,h=stage.clientHeight,v=V(0,0,0);
+ for(const k in DEV){const d=DEV[k];v.copy(d.v).project(cam);d.el.style.display=v.z<1?'':'none';d.el.style.left=((v.x+1)/2*w)+'px';d.el.style.top=((1-v.y)/2*h)+'px'}
+ ZONES.forEach(z=>{v.copy(z.v).project(cam);z.el.style.display=v.z<1?'':'none';z.el.style.left=((v.x+1)/2*w)+'px';z.el.style.top=((1-v.y)/2*h)+'px'});
+ requestAnimationFrame(loop);
+}
+lightLines(null);
+(document.fonts?document.fonts.ready:Promise.resolve()).then(draw);draw();
+ambient();
+requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
