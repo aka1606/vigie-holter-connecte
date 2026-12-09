@@ -109,8 +109,10 @@ En cours : flux Node-RED entre The Things Network et l'API, passage de la Pi à 
 
 ## Vue 3D interactive
 
-[![Vue 3D du système](docs/captures/vue-3d.gif)](docs/vue-3d/index.html)
+[![Vue 3D du système](docs/captures/vue-3d.gif)](https://aka1606.github.io/vigie-holter-connecte/vue-3d/)
+
+**[Ouvrir la vue 3D interactive](https://aka1606.github.io/vigie-holter-connecte/vue-3d/)**
 
 Une maquette 3D du système, du simulateur jusqu'au téléphone du médecin, avec cinq scénarios guidés pas à pas : journée normale, alerte de FC basse, escalade à la garde, changement des limites à distance et surveillance renforcée. On fait tourner la scène à la souris, on clique sur un appareil pour voir son rôle, et les messages circulent avec la couleur de leur type (ECG local, montée, alerte, réglage).
 
-Elle tient dans une seule page sans serveur ni dépendance externe : ouvrir `docs/vue-3d/index.html` dans un navigateur suffit. Les bibliothèques three.js et OrbitControls (licence MIT) sont incluses dans `docs/vue-3d/lib/`.
+Elle tient dans une seule page sans serveur ni dépendance externe : elle est publiée avec GitHub Pages, et ouvrir `docs/vue-3d/index.html` dans un navigateur suffit aussi. Les bibliothèques three.js et OrbitControls (licence MIT) sont incluses dans `docs/vue-3d/lib/`.
