@@ -27,3 +27,5 @@ venv/
 
 # Tests
 .pytest_cache/
+.venv-local/
+dev-secrets.json

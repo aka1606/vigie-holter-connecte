@@ -1,7 +1,9 @@
 """Dépendances communes : session, rôle, protection CSRF."""
 from datetime import timedelta
 
-from fastapi import Depends, HTTPException, Request, Response, status
+from typing import Optional
+
+from fastapi import Depends, Header, HTTPException, Request, Response, status
 from sqlalchemy.orm import Session
 
 from .config import get_settings
@@ -25,10 +27,10 @@ def clear_session_cookie(response: Response) -> None:
     response.delete_cookie(cookie_name(), path="/")
 
 
-def csrf_guard(request: Request) -> None:
+def csrf_guard(request: Request, x_vigie: Optional[str] = Header(default=None, alias="X-Vigie")) -> None:
     """Toute requête qui modifie quelque chose doit porter un en-tête que seul notre site envoie.
     Un autre site ne peut pas l'ajouter sans pré-requête CORS, que l'API refuse."""
-    if request.method not in ("GET", "HEAD", "OPTIONS") and request.headers.get("x-vigie") != "1":
+    if request.method not in ("GET", "HEAD", "OPTIONS") and x_vigie != "1":
         raise HTTPException(status.HTTP_403_FORBIDDEN, "en-tête X-Vigie manquant")
 
 

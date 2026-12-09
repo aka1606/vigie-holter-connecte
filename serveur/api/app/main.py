@@ -36,7 +36,10 @@ async def lifespan(app: FastAPI):
         task.cancel()
 
 
-app = FastAPI(title="Vigie", version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+_dev = get_settings().dev
+# La documentation interactive n'existe qu'en développement local.
+app = FastAPI(title="Vigie", version="0.1.0", lifespan=lifespan, redoc_url=None,
+              docs_url="/docs" if _dev else None, openapi_url="/openapi.json" if _dev else None)
 
 
 @app.middleware("http")
@@ -47,7 +50,8 @@ async def security_headers(request: Request, call_next):
     h["X-Frame-Options"] = "DENY"
     h["Referrer-Policy"] = "no-referrer"
     h["Cache-Control"] = "no-store"  # aucune donnée de santé dans le cache du navigateur
-    h["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+    if not (_dev and request.url.path in ("/docs", "/openapi.json")):
+        h["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
     if get_settings().cookie_secure:
         h["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response

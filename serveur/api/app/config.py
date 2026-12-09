@@ -29,6 +29,7 @@ class Settings:
     signal_loss_minutes: int
     downlink_retry_minutes: int
     jobs_enabled: bool
+    dev: bool                  # mode développement local : /docs actif
 
 
 @lru_cache
@@ -54,4 +55,5 @@ def get_settings() -> Settings:
         signal_loss_minutes=int(e("VIGIE_SIGNAL_LOSS_MINUTES", "25")),
         downlink_retry_minutes=int(e("VIGIE_DOWNLINK_RETRY_MINUTES", "30")),
         jobs_enabled=_bool("VIGIE_JOBS_ENABLED", True),
+        dev=_bool("VIGIE_DEV", False),
     )
