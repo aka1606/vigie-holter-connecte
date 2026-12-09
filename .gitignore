@@ -29,3 +29,6 @@ venv/
 .pytest_cache/
 .venv-local/
 dev-secrets.json
+
+# Identifiants LoRaWAN
+holter/arduino/**/secrets.h
