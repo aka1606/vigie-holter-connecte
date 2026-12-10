@@ -42,7 +42,7 @@ export function Settings({ p, onSaved }: { p: Patient; onSaved: () => void }) {
   const sendRhythm = async (m: 'normal' | 'renforce') => {
     try {
       await api(`/patients/${p.id}/rhythm`, { method: 'PUT', json: { mode: m, duration_min: duration } })
-      toast(m === 'renforce' ? `Surveillance renforcée : un envoi toutes les 5 min pendant ${duration / 60} h.` : 'Retour au rythme normal : un envoi toutes les 10 min.')
+      toast(m === 'renforce' ? `Rythme renforcé envoyé (5 min pendant ${duration / 60} h). Le holter le confirmera dans sa prochaine trame.` : 'Retour au rythme normal envoyé au holter.')
       onSaved()
     } catch (e) { toast((e as Error).message, 'err') }
   }
@@ -76,8 +76,9 @@ export function Settings({ p, onSaved }: { p: Patient; onSaved: () => void }) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
             <span style={{ fontWeight: 600, color: 'var(--white)' }}>Rythme des envois</span>
-            <span className="mono" style={{ fontSize: 12, color: p.reinforced_until ? 'var(--cyan)' : 'var(--mute)' }}>
-              {p.reinforced_until ? `● renforcé jusqu'à ${hhmm(p.reinforced_until)}` : '● normal · toutes les 10 min'}
+            <span className="mono" style={{ fontSize: 12, color: p.rhythm_state === 'pending' ? 'var(--amber)' : p.reinforced_until ? 'var(--cyan)' : 'var(--mute)' }}>
+              {p.rhythm_state === 'pending' ? '● en attente du holter'
+                : p.reinforced_until ? `● renforcé jusqu'à ${hhmm(p.reinforced_until)}` : '● normal · toutes les 10 min'}
             </span>
           </div>
           <div role="radiogroup" aria-label="Rythme des envois" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

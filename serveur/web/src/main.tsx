@@ -15,6 +15,7 @@ import { Urgences } from './pages/Urgences'
 import { Patients } from './pages/Patients'
 import { Dossier } from './pages/Dossier'
 import { Journal } from './pages/Journal'
+import { ChangePassword } from './pages/ChangePassword'
 
 function AdminPending() {
   const { logout } = useAuth()
@@ -31,6 +32,7 @@ function App() {
   const { me, loading } = useAuth()
   if (loading) return null
   if (!me) return <Login />
+  if (me.must_change_password) return <ChangePassword />
   if (me.role === 'admin') return <AdminPending />
   return (
     <Routes>

@@ -19,7 +19,8 @@ export const EVENT_LABEL: Record<string, string> = {
   compte_verrouille: 'Compte verrouillé', deconnexion: 'Déconnexion', disponible: 'Disponible', absent: 'Absent',
   prise_en_charge: 'Prise en charge', transfert_demande: 'Transfert demandé', transfert_acceptee: 'Transfert accepté',
   transfert_refusee: 'Transfert refusé', compte_cree: 'Compte créé', compte_modifie: 'Compte modifié',
-  holter_enregistre: 'Holter enregistré', patient_cree: 'Patient créé', patient_modifie: 'Patient modifié',
+  holter_enregistre: 'Holter enregistré', rythme_confirme: 'Rythme confirmé par le holter', mail_echec: 'Mail non distribué',
+  rappel_garde: 'Rappel à la garde', mot_de_passe_change: 'Mot de passe changé', mot_de_passe_echec: 'Mot de passe actuel incorrect', patient_cree: 'Patient créé', patient_modifie: 'Patient modifié',
 }
 export const EVENT_COLOR = (e: string) =>
   ['alerte', 'escalade', 'compte_verrouille', 'mfa_echec', 'connexion_echec', 'connexion_refusee'].includes(e) ? 'var(--red)'
