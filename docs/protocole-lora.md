@@ -15,7 +15,7 @@ L'émission LoRa est bloquante sur le sketch actuel : la lecture de l'ECG s'inte
 
 | Octet | Contenu |
 |---|---|
-| 0 | type : 0 périodique, 1 événement, 2 démarrage |
+| 0 | bits 0-1 : type (0 périodique, 1 événement, 2 démarrage) ; bit 7 : rythme renforcé appliqué par le holter |
 | 1 | fréquence cardiaque moyenne (bpm) |
 | 2 | fréquence minimale sur la période |
 | 3 | fréquence maximale sur la période |
@@ -24,7 +24,7 @@ L'émission LoRa est bloquante sur le sketch actuel : la lecture de l'ECG s'inte
 
 Exemple : `01 24 22 27 01 1C` signifie événement, moyenne 36, minimum 34, maximum 39, FC basse, limites version 1, qualité 12.
 
-L'API accepte encore l'ancien format de 3 octets (fréquence, code d'alerte, version) envoyé par le premier sketch.
+Le bit 7 de l'octet 0 sert d'accusé pour le rythme d'envoi : tant que le holter ne l'annonce pas, le site affiche le réglage « en attente du holter ». L'API accepte encore l'ancien format de 3 octets (fréquence, code d'alerte, version) envoyé par le premier sketch.
 
 Une trame de 6 octets en SF7 occupe environ 50 ms d'antenne. Au rythme d'un envoi toutes les 10 minutes, cela représente 144 trames et environ 7 s par jour, pour un quota de 30 s.
 

@@ -8,6 +8,8 @@ Connexion en deux étapes. Le mot de passe est vérifié avec argon2id. Si le co
 
 Après 5 échecs consécutifs, au mot de passe ou au code, le compte est verrouillé pendant 15 minutes. Chaque échec est inscrit au journal.
 
+Un compte créé par l'administrateur reçoit un mot de passe provisoire. Tant qu'il n'est pas remplacé, le compte n'a accès qu'à la page de changement de mot de passe. Le nouveau mot de passe doit faire au moins 12 caractères et mélanger trois types de caractères, et son enregistrement ferme les autres sessions ouvertes.
+
 Le secret TOTP est chiffré en base avec Fernet (AES-128-CBC et HMAC-SHA256). La clé est fournie par variable d'environnement et n'est jamais dans la base.
 
 ## Sessions
@@ -29,6 +31,12 @@ Chaque événement (alerte, prise en charge, escalade, réglage, connexion) est 
 1. l'application n'utilise que des insertions ;
 2. un trigger refuse toute mise à jour ou suppression, y compris en SQL direct ;
 3. la route `/audit/verify` recalcule la chaîne : une ligne modifiée après la suppression du trigger est détectée et désignée.
+
+## Fiabilité des alertes
+
+Une alerte qui n'a pas pu être signalée est traitée comme une alerte non prise en charge. Si le mail au référent échoue, la garde est prévenue tout de suite ; si le mail à la garde échoue, il est renvoyé à chaque passage des tâches périodiques (toutes les 30 s). Tant qu'une alerte escaladée reste ouverte, la garde reçoit un rappel toutes les 15 minutes. Un médecin qui se déclare absent fait partir ses alertes déjà ouvertes à la garde.
+
+Un réglage envoyé au holter n'est jamais considéré comme appliqué sans confirmation dans une trame montante. Après trois envois sans confirmation, une alerte « réglage non appliqué » est levée.
 
 ## Échanges
 
