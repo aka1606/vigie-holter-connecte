@@ -11,8 +11,8 @@ from ..config import get_settings
 from ..db import get_db, utcnow
 from ..deps import (clear_session_cookie, csrf_guard, current_user, load_session, set_session_cookie)
 from ..models import User, UserSession
-from ..security import (check_totp, decrypt, encrypt, new_session_token, new_totp_secret, totp_uri,
-                        verify_password)
+from ..security import (check_totp, decrypt, encrypt, hash_password, new_session_token, new_totp_secret,
+                        password_problems, totp_uri, verify_password)
 
 router = APIRouter(prefix="/auth", tags=["connexion"], dependencies=[Depends(csrf_guard)])
 GENERIC = "identifiants incorrects"
@@ -98,7 +98,8 @@ def mfa_verify(body: CodeIn, request: Request, response: Response,
     _new_session(db, user, request, response, mfa_ok=True)
     audit.record(db, "connexion", actor=user, details={"mfa_active": first_time})
     db.commit()
-    return {"user": {"id": user.id, "full_name": user.full_name, "role": user.role}}
+    return {"user": {"id": user.id, "full_name": user.full_name, "role": user.role},
+            "must_change_password": bool(user.must_change_password)}
 
 
 @router.post("/logout")
@@ -113,4 +114,31 @@ def logout(response: Response, sess: UserSession = Depends(load_session), db: Se
 @router.get("/me")
 def me(user: User = Depends(current_user)):
     return {"id": user.id, "full_name": user.full_name, "email": user.email, "role": user.role,
-            "available": user.available}
+            "available": user.available, "must_change_password": bool(user.must_change_password)}
+
+
+class PasswordIn(BaseModel):
+    current_password: str = Field(max_length=256)
+    new_password: str = Field(max_length=256)
+
+
+@router.post("/password")
+def change_password(body: PasswordIn, sess: UserSession = Depends(load_session), user: User = Depends(current_user),
+                    db: Session = Depends(get_db)):
+    if not verify_password(user.password_hash, body.current_password):
+        audit.record(db, "mot_de_passe_echec", actor=user)
+        db.commit()
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "mot de passe actuel incorrect")
+    problems = password_problems(body.new_password)
+    if body.new_password == body.current_password:
+        problems.append("différent du mot de passe actuel")
+    if problems:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Mot de passe trop faible : " + ", ".join(problems) + ".")
+    user.password_hash, user.must_change_password = hash_password(body.new_password), False
+    # Les autres sessions ouvertes avec l'ancien mot de passe sont fermées.
+    for other in db.execute(select(UserSession).where(UserSession.user_id == user.id,
+                                                      UserSession.id != sess.id)).scalars():
+        other.revoked = True
+    audit.record(db, "mot_de_passe_change", actor=user)
+    db.commit()
+    return {"ok": True}

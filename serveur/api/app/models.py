@@ -22,6 +22,7 @@ class User(Base):
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[Optional[datetime]] = mapped_column(DateTime)
     last_totp_step: Mapped[Optional[int]] = mapped_column(Integer)  # anti-rejeu du code MFA
+    must_change_password: Mapped[Optional[bool]] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
@@ -63,6 +64,7 @@ class Patient(Base):
     thr_state: Mapped[str] = mapped_column(String(12), default="applied")  # applied | pending
     interval_min: Mapped[int] = mapped_column(Integer, default=10)
     reinforced_until: Mapped[Optional[datetime]] = mapped_column(DateTime)
+    rhythm_state: Mapped[Optional[str]] = mapped_column(String(12), default="applied")  # applied | pending
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     holter: Mapped[Optional[Holter]] = relationship()
@@ -108,6 +110,8 @@ class Alert(Base):
     ack_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     ack_note: Mapped[Optional[str]] = mapped_column(String(500))
     ack_outcome: Mapped[Optional[str]] = mapped_column(String(24))  # conduite tenue
+    last_notified_at: Mapped[Optional[datetime]] = mapped_column(DateTime)  # dernier mail envoyé pour cette alerte
+    mail_failed: Mapped[Optional[bool]] = mapped_column(Boolean, default=False)
     closed_at: Mapped[Optional[datetime]] = mapped_column(DateTime)
     patient: Mapped[Patient] = relationship()
 

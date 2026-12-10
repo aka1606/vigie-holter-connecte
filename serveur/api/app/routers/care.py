@@ -58,6 +58,7 @@ def _patient_json(db: Session, p: Patient) -> dict:
             "referent": p.referent.full_name if p.referent else None,
             "limits": {"low": p.thr_low, "high": p.thr_high, "version": p.thr_version, "state": p.thr_state},
             "interval_min": p.interval_min, "reinforced_until": p.reinforced_until,
+            "rhythm_state": p.rhythm_state or "applied",
             "status": ["critique", "importante", "info", "stable"][level],
             "last_uplink": _uplink_json(last) if last else None, "alerts_7d": week,
             "open_alerts": [_alert_json(a) for a in open_alerts]}
@@ -103,18 +104,11 @@ def ack(alert_id: int, body: AckIn, user: User = Depends(require_medecin), db: S
 # ---------- patients ----------
 
 @router.get("/patients")
-def my_patients(scope: Literal["mine", "unassigned"] = "mine", user: User = Depends(require_medecin),
-                db: Session = Depends(get_db)):
-    q = select(Patient).where(Patient.active)
-    if scope == "unassigned":
-        q = q.where(Patient.referent_id.is_(None))
-    elif user.role != "admin":
-        q = q.where(Patient.referent_id == user.id)
+def my_patients(user: User = Depends(require_medecin), db: Session = Depends(get_db)):
+    q = select(Patient).where(Patient.active, Patient.referent_id == user.id)
     patients = [_patient_json(db, p) for p in db.execute(q).scalars()]
     order = {"critique": 0, "importante": 1, "info": 2, "stable": 3}
     patients.sort(key=lambda p: (order[p["status"]], p["code"]))
-    if scope == "unassigned":  # liste réduite : pas de données médicales avant prise en charge
-        return [{"id": p["id"], "code": p["code"], "holter": p["holter"]} for p in patients]
     return patients
 
 
@@ -133,17 +127,6 @@ def patient_uplinks(patient_id: int, start: datetime = Query(...), end: datetime
     rows = db.execute(select(Uplink).where(Uplink.patient_id == p.id, Uplink.received_at >= start,
                                            Uplink.received_at <= end).order_by(Uplink.received_at)).scalars()
     return [_uplink_json(u) for u in rows]
-
-
-@router.post("/patients/{patient_id}/claim")
-def claim(patient_id: int, user: User = Depends(require_medecin), db: Session = Depends(get_db)):
-    p = db.get(Patient, patient_id)
-    if p is None or not p.active or p.referent_id is not None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "patient introuvable ou déjà suivi")
-    p.referent_id = user.id
-    audit.record(db, "prise_en_charge", actor=user, patient_id=p.id)
-    db.commit()
-    return {"ok": True}
 
 
 class LimitsIn(BaseModel):
@@ -231,8 +214,9 @@ class AvailabilityIn(BaseModel):
 def availability(body: AvailabilityIn, user: User = Depends(require_medecin), db: Session = Depends(get_db)):
     user.available = body.available
     audit.record(db, "disponible" if body.available else "absent", actor=user)
+    escalated = 0 if body.available else monitoring.referent_unavailable(db, user, utcnow())
     db.commit()
-    return {"available": user.available}
+    return {"available": user.available, "escalated_alerts": escalated}
 
 
 @router.get("/doctors")

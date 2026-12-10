@@ -1,7 +1,8 @@
 """Format des trames LoRa échangées avec le holter.
 
 Montée (port 1), 6 octets :
-  0  type      0 périodique, 1 événement, 2 démarrage
+  0  bits 0-1 : type (0 périodique, 1 événement, 2 démarrage)
+     bit 7 : rythme renforcé en cours d'application sur le holter
   1  FC moyenne (bpm)
   2  FC min
   3  FC max
@@ -37,6 +38,7 @@ class UplinkData:
     pause: bool
     thr_version: Optional[int]
     quality: Optional[int]
+    reinforced: Optional[bool] = None  # None : information absente (ancien format)
 
 
 def decode_uplink(raw: bytes, thr_low: int = 50, thr_high: int = 120) -> UplinkData:
@@ -44,7 +46,7 @@ def decode_uplink(raw: bytes, thr_low: int = 50, thr_high: int = 120) -> UplinkD
         state = STATES[raw[4] & 0x03]
         no_signal = state == "pas_de_signal"
         return UplinkData(
-            msg_type=MSG_TYPES.get(raw[0], "inconnu"),
+            msg_type=MSG_TYPES.get(raw[0] & 0x03, "inconnu"),
             hr_mean=None if no_signal else raw[1],
             hr_min=None if no_signal else raw[2],
             hr_max=None if no_signal else raw[3],
@@ -53,6 +55,7 @@ def decode_uplink(raw: bytes, thr_low: int = 50, thr_high: int = 120) -> UplinkD
             pause=bool(raw[4] & 0x08),
             thr_version=raw[5] >> 4,
             quality=raw[5] & 0x0F,
+            reinforced=bool(raw[0] & 0x80),
         )
     if len(raw) == 3:  # format du premier sketch : FC, code (0 = normal), version
         bpm, code, version = raw

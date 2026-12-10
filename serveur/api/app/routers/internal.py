@@ -1,6 +1,6 @@
 """Entrée réservée à Node-RED : trames montantes reçues de TTN."""
 import base64
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
 from pydantic import BaseModel
@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..db import get_db, utcnow
-from ..models import Holter, Patient
+from ..models import Holter, Patient, Uplink
 from ..payload import PORT_UPLINK, PayloadError, decode_uplink
 from ..security import same_secret
 from ..services import monitoring
@@ -40,6 +40,14 @@ def ttn_uplink(msg: TtnUplink, db: Session = Depends(get_db)):
     if up.get("f_port") != PORT_UPLINK:
         return {"ignored": "port"}
     raw = base64.b64decode(up.get("frm_payload", ""))
+    f_cnt = up.get("f_cnt")
+    if f_cnt is not None:
+        # Même compteur et même contenu dans la dernière heure : trame rejouée (Node-RED relancé, MQTT QoS 1).
+        dup = db.execute(select(Uplink.id).where(Uplink.holter_id == holter.id, Uplink.f_cnt == f_cnt,
+                                                 Uplink.raw == raw.hex(),
+                                                 Uplink.received_at >= utcnow() - timedelta(hours=1))).first()
+        if dup:
+            return {"ignored": "doublon"}
     patient = db.execute(select(Patient).where(Patient.holter_id == holter.id)).scalar_one_or_none()
     try:
         data = decode_uplink(raw, *( (patient.thr_low, patient.thr_high) if patient else (50, 120)))
@@ -47,7 +55,7 @@ def ttn_uplink(msg: TtnUplink, db: Session = Depends(get_db)):
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, str(exc))
     meta = (up.get("rx_metadata") or [{}])
     best = max(meta, key=lambda m: m.get("rssi", -999))  # passerelle qui a le mieux reçu
-    monitoring.process_uplink(db, holter, data, utcnow(), f_cnt=up.get("f_cnt"), rssi=best.get("rssi"),
+    monitoring.process_uplink(db, holter, data, utcnow(), f_cnt=f_cnt, rssi=best.get("rssi"),
                               snr=best.get("snr"), gateway_id=(best.get("gateway_ids") or {}).get("gateway_id"),
                               raw_hex=raw.hex())
     db.commit()

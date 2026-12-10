@@ -49,9 +49,14 @@ def load_session(request: Request, db: Session = Depends(get_db)) -> UserSession
     return sess
 
 
-def current_user(sess: UserSession = Depends(load_session), _=Depends(csrf_guard)) -> User:
+PASSWORD_CHANGE_ALLOWED = ("/api/v1/auth/password", "/api/v1/auth/me", "/api/v1/auth/logout")
+
+
+def current_user(request: Request, sess: UserSession = Depends(load_session), _=Depends(csrf_guard)) -> User:
     if not sess.mfa_ok:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "second facteur requis")
+    if sess.user.must_change_password and request.url.path not in PASSWORD_CHANGE_ALLOWED:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "changement du mot de passe provisoire requis")
     return sess.user
 
 

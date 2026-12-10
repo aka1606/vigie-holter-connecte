@@ -8,6 +8,7 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
+from sqlalchemy import text
 
 from .config import get_settings
 from .db import SessionLocal, get_engine, init_db, utcnow
@@ -17,18 +18,28 @@ from .services import monitoring
 log = logging.getLogger("vigie")
 
 
+def _run_tick() -> None:
+    """Une passe des tâches de surveillance. Avec PostgreSQL, un verrou consultatif garantit
+    qu'une seule instance de l'API l'exécute, même avec plusieurs workers."""
+    db = SessionLocal()
+    try:
+        if db.bind.dialect.name == "postgresql":
+            if not db.execute(text("SELECT pg_try_advisory_xact_lock(4243)")).scalar():
+                return
+        monitoring.tick(db, utcnow())
+        db.commit()
+    except Exception:  # une erreur ne doit pas arrêter la surveillance
+        db.rollback()
+        log.exception("tâche périodique en échec")
+    finally:
+        db.close()
+
+
 async def _jobs_loop():
     while True:
         await asyncio.sleep(30)
-        db = SessionLocal()
-        try:
-            monitoring.tick(db, utcnow())
-            db.commit()
-        except Exception:  # une erreur ne doit pas arrêter la surveillance
-            db.rollback()
-            log.exception("tâche périodique en échec")
-        finally:
-            db.close()
+        # Base de données et SMTP sont bloquants : on les sort de la boucle asyncio.
+        await asyncio.to_thread(_run_tick)
 
 
 @asynccontextmanager

@@ -22,18 +22,43 @@ def open_alert(db: Session, patient: Patient, kind: str) -> Optional[Alert]:
                                           Alert.status != "close")).scalars().first()
 
 
+def _mail_garde(db: Session, alert: Alert, now: datetime, reminder: bool = False) -> None:
+    ok = mailer.alert_mail(get_settings().garde_email, escalated=True, reminder=reminder)
+    alert.mail_failed = not ok
+    if ok:
+        alert.last_notified_at = now
+    else:
+        audit.record(db, "mail_echec", patient_id=alert.patient_id, details={"alerte": alert.id, "destinataire": "garde"})
+
+
+def escalate(db: Session, alert: Alert, now: datetime, motif: str) -> None:
+    alert.escalated_at = now
+    audit.record(db, "escalade", patient_id=alert.patient_id, details={"alerte": alert.id, "motif": motif})
+    _mail_garde(db, alert, now)
+
+
 def _notify_new_alert(db: Session, alert: Alert, now: datetime) -> None:
     patient = alert.patient
     referent: Optional[User] = patient.referent
-    if referent and referent.active and referent.available:
-        mailer.alert_mail(referent.email, escalated=False)
+    if not (referent and referent.active and referent.available):
+        escalate(db, alert, now, "référent absent ou non désigné")
+        return
+    if mailer.alert_mail(referent.email, escalated=False):
+        alert.last_notified_at = now
         audit.record(db, "mail_referent", patient_id=patient.id, details={"alerte": alert.id})
     else:
-        # Pas de référent disponible : la garde est prévenue tout de suite.
-        alert.escalated_at = now
-        mailer.alert_mail(get_settings().garde_email, escalated=True)
-        audit.record(db, "escalade", patient_id=patient.id,
-                     details={"alerte": alert.id, "motif": "référent absent ou non désigné"})
+        # Le référent n'a pas pu être prévenu : on ne laisse pas l'alerte attendre 15 minutes.
+        audit.record(db, "mail_echec", patient_id=patient.id, details={"alerte": alert.id, "destinataire": "référent"})
+        escalate(db, alert, now, "mail au référent en échec")
+
+
+def referent_unavailable(db: Session, user: User, now: datetime) -> int:
+    """Le médecin se déclare absent : ses alertes ouvertes partent à la garde tout de suite."""
+    alerts = db.execute(select(Alert).join(Patient).where(Patient.referent_id == user.id, Alert.status == "ouverte",
+                                                          Alert.escalated_at.is_(None))).scalars().all()
+    for alert in alerts:
+        escalate(db, alert, now, "référent déclaré absent")
+    return len(alerts)
 
 
 def raise_alert(db: Session, patient: Patient, kind: str, severity: str, now: datetime,
@@ -64,6 +89,20 @@ def _confirm_limits(db: Session, patient: Patient, version: Optional[int], now: 
                      details={"basse": patient.thr_low, "haute": patient.thr_high, "version": patient.thr_version})
 
 
+def _confirm_rhythm(db: Session, patient: Patient, reinforced: Optional[bool], now: datetime) -> None:
+    if patient.rhythm_state != "pending" or reinforced is None:
+        return
+    if reinforced == (patient.interval_min == 5):
+        patient.rhythm_state = "applied"
+        for dl in db.execute(select(Downlink).where(Downlink.patient_id == patient.id, Downlink.kind == "rythme",
+                                                    Downlink.status.in_(("a_pousser", "poussee")))).scalars():
+            dl.status, dl.confirmed_at = "confirmee", now
+        pending = open_alert(db, patient, "reglage_non_applique")
+        if pending:
+            pending.status, pending.closed_at = "close", now
+        audit.record(db, "rythme_confirme", patient_id=patient.id, details={"intervalle_min": patient.interval_min})
+
+
 def process_uplink(db: Session, holter: Holter, data: UplinkData, now: datetime, *, f_cnt=None,
                    rssi=None, snr=None, gateway_id=None, raw_hex: str = "") -> Uplink:
     patient = db.execute(select(Patient).where(Patient.holter_id == holter.id, Patient.active)).scalar_one_or_none()
@@ -77,6 +116,7 @@ def process_uplink(db: Session, holter: Holter, data: UplinkData, now: datetime,
         return up
 
     _confirm_limits(db, patient, data.thr_version, now)
+    _confirm_rhythm(db, patient, data.reinforced, now)
 
     lost = open_alert(db, patient, "perte_signal")
     if lost and lost.status == "ouverte":
@@ -160,6 +200,10 @@ def request_limits(db: Session, patient: Patient, low: int, high: int, user: Use
 
 def request_rhythm(db: Session, patient: Patient, reinforced: bool, duration_min: int, user: User,
                    now: datetime) -> Downlink:
+    for prev in db.execute(select(Downlink).where(Downlink.patient_id == patient.id, Downlink.kind == "rythme",
+                                                  Downlink.status.in_(("a_pousser", "poussee")))).scalars():
+        prev.status = "abandonnee"
+    patient.rhythm_state = "pending"
     if reinforced:
         patient.interval_min, patient.reinforced_until = 5, now + timedelta(minutes=duration_min)
         payload = encode_rhythm(5, duration_min)
@@ -181,30 +225,39 @@ def request_rhythm(db: Session, patient: Patient, reinforced: bool, duration_min
 
 def tick(db: Session, now: datetime) -> None:
     s = get_settings()
+    step = timedelta(minutes=s.escalation_minutes)
 
+    # 1. Escalade des alertes non prises en charge.
     for alert in db.execute(select(Alert).where(Alert.status == "ouverte", Alert.escalated_at.is_(None),
                                                 Alert.escalate_at <= now)).scalars():
-        alert.escalated_at = now
-        mailer.alert_mail(s.garde_email, escalated=True)
-        audit.record(db, "escalade", patient_id=alert.patient_id,
-                     details={"alerte": alert.id, "motif": f"{s.escalation_minutes} min sans acquittement"})
+        escalate(db, alert, now, f"{s.escalation_minutes} min sans prise en charge")
 
+    # 2. Alertes déjà escaladées et toujours ouvertes : nouvel essai si le mail a échoué,
+    #    sinon rappel à la garde à chaque nouveau délai d'escalade.
+    for alert in db.execute(select(Alert).where(Alert.status == "ouverte", Alert.escalated_at.is_not(None))).scalars():
+        if alert.mail_failed:
+            _mail_garde(db, alert, now)
+        elif alert.last_notified_at and now - alert.last_notified_at >= step:
+            _mail_garde(db, alert, now, reminder=True)
+            if not alert.mail_failed:
+                audit.record(db, "rappel_garde", patient_id=alert.patient_id, details={"alerte": alert.id})
+
+    # 3. Perte de signal, y compris pour un holter qui n'a encore jamais émis.
     limit = now - timedelta(minutes=s.signal_loss_minutes)
     for patient in db.execute(select(Patient).where(Patient.active, Patient.holter_id.is_not(None))).scalars():
-        seen = patient.holter.last_seen_at
-        if seen and seen <= limit and not open_alert(db, patient, "perte_signal"):
+        seen = patient.holter.last_seen_at or patient.created_at
+        if seen <= limit and not open_alert(db, patient, "perte_signal"):
             raise_alert(db, patient, "perte_signal", "importante", now)
         if patient.reinforced_until and patient.reinforced_until <= now:
-            patient.interval_min, patient.reinforced_until = 10, None  # le holter revient seul à 10 min
+            # Le holter revient seul à 10 min à la fin de la durée : pas de message radio à attendre.
+            patient.interval_min, patient.reinforced_until, patient.rhythm_state = 10, None, "applied"
             audit.record(db, "renforce_termine", patient_id=patient.id)
 
+    # 4. Réglages non confirmés : nouvel envoi, puis alerte après trois essais.
     retry_before = now - timedelta(minutes=s.downlink_retry_minutes)
     for dl in db.execute(select(Downlink).where(Downlink.status.in_(("a_pousser", "poussee")),
                                                 Downlink.requested_at <= retry_before)).scalars():
         patient = db.get(Patient, dl.patient_id)
-        if dl.kind == "rythme" and dl.status == "poussee":
-            dl.status = "confirmee"  # pas d'accusé pour le rythme : on considère la livraison suffisante
-            continue
         if dl.attempts >= 3:
             dl.status = "abandonnee"
             if not open_alert(db, patient, "reglage_non_applique"):

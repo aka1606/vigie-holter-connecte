@@ -41,6 +41,21 @@ def app_db(tmp_path, monkeypatch):
             pass
 
     monkeypatch.setattr(monitoring.httpx, "post", lambda url, json, **kw: pushed.append(json) or FakeResp())
+
+    class FakeSMTP:  # serveur de mail qui accepte tout ; un test peut le remplacer pour simuler une panne
+        def __init__(self, *a, **kw):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def send_message(self, msg):
+            pass
+
+    monkeypatch.setattr(mailer.smtplib, "SMTP", FakeSMTP)
     from app.main import app
     yield app, pushed
     dbmod.reset_engine()

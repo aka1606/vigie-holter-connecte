@@ -12,7 +12,7 @@ from .. import audit
 from ..db import get_db
 from ..deps import require_admin
 from ..models import Holter, Patient, User, UserSession
-from ..security import hash_password, password_problems
+from ..security import hash_password
 
 router = APIRouter(prefix="/admin", tags=["administration"])
 
@@ -43,7 +43,7 @@ def users(admin: User = Depends(require_admin), db: Session = Depends(get_db)):
 def create_user(body: UserIn, admin: User = Depends(require_admin), db: Session = Depends(get_db)):
     temp = secrets.token_urlsafe(12) + "!A1"  # mot de passe provisoire, à changer à la première connexion
     u = User(email=body.email.strip().lower(), full_name=body.full_name, role=body.role,
-             password_hash=hash_password(temp))
+             password_hash=hash_password(temp), must_change_password=True)
     db.add(u)
     try:
         db.flush()
