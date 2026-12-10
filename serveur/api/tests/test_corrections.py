@@ -141,3 +141,12 @@ def test_mot_de_passe_provisoire_a_changer(app_db, world):
     assert ok.status_code == 200
     assert c.get("/api/v1/patients").status_code == 200
     assert PASSWORD  # le mot de passe des comptes de test n'est pas concerné
+
+
+def test_journal_de_l_admin_sans_donnees_medicales(app_db, world):
+    c = login(client(app_db), "durand@hopital.test", {})
+    uplink(c, bytes([1, 36, 34, 39, 1, 0x10]))
+    admin = login(client(app_db), "admin@hopital.test", {})
+    events = {e["event"] for e in admin.get("/api/v1/audit").json()}
+    assert "connexion" in events and "alerte" not in events
+    assert admin.get("/api/v1/audit/verify").json()["intact"]
