@@ -13,7 +13,9 @@ Corrections après relecture critique du serveur et du site.
 - Référent : seul l'administrateur le désigne, la prise en charge d'un patient par un médecin a été retirée.
 - Comptes : le mot de passe provisoire donné par l'administrateur doit être changé à la première connexion, avec une page dédiée sur le site.
 - Tâches périodiques exécutées hors de la boucle asyncio, avec un verrou PostgreSQL pour éviter les doublons entre plusieurs instances.
+- Journal : l'administrateur ne voit plus que les événements de comptes et de matériel.
 - Dépôt : intégration continue (tests de l'API et compilation du site), `Makefile`, artefact de compilation retiré.
+- Documentation : architecture avec diagrammes, référence de l'API, configuration, guide de développement, analyse des menaces STRIDE de la partie serveur, sept fiches de décision d'architecture, `SECURITY.md`, `CONTRIBUTING.md`, modèles de tickets et de pull request.
 
 ## 9 décembre 2026
 

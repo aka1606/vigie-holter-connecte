@@ -46,10 +46,30 @@ Les mails d'alerte ne contiennent ni nom, ni valeur, ni identifiant de patient. 
 
 Côté radio, LoRaWAN chiffre la charge utile en AES-128 entre le holter et le serveur réseau. La passerelle de la fac relaie des trames qu'elle ne peut pas lire.
 
+## Analyse des menaces (partie serveur)
+
+Méthode STRIDE appliquée aux échanges de la partie serveur : site du médecin, API, Node-RED, base de données et messagerie. La partie holter (Arduino, Pi, radio) fait l'objet d'une analyse séparée.
+
+| Menace | Exemple | Mesure en place | Reste à faire |
+|---|---|---|---|
+| Usurpation d'identité | vol du mot de passe d'un médecin | second facteur TOTP, verrouillage après 5 échecs, pas de rejeu du code | clés d'accès résistantes à l'hameçonnage |
+| Usurpation d'identité | faux Node-RED qui injecte des trames | jeton partagé comparé en temps constant | réseau interne isolé, rotation du jeton |
+| Falsification | modification d'une prise en charge après coup | journal en ajout seul, trigger, chaîne d'empreintes | ancrage externe de la dernière empreinte |
+| Falsification | réglage modifié par un autre site (CSRF) | cookie SameSite=Strict et en-tête `X-Vigie` obligatoire | |
+| Répudiation | « je n'ai jamais reçu l'alerte » | chaque mail, escalade, rappel et prise en charge est journalisé avec son heure | accusé de lecture des mails |
+| Divulgation | lecture du dossier d'un patient suivi par un autre médecin | contrôle du référent sur chaque route, réponse 404 | |
+| Divulgation | données de santé dans un mail ou dans le cache du navigateur | mails sans donnée médicale, `Cache-Control: no-store` | |
+| Divulgation | fuite de la base | secret TOTP chiffré, mots de passe en argon2id, seule l'empreinte des jetons de session est stockée | chiffrement des données au repos chez l'hébergeur |
+| Déni de service | essais de mot de passe en masse | verrouillage par compte | limitation par adresse IP |
+| Déni de service | trames rejouées en boucle | trames en double ignorées | quota par holter |
+| Élévation de privilèges | un médecin s'attribue un patient | seul l'administrateur désigne le référent | |
+| Élévation de privilèges | l'administrateur lit des données médicales | routes médicales réservées au rôle médecin, journal filtré | |
+
 ## À faire avant une mise en service
 
 - hébergement chez un hébergeur certifié HDS et analyse d'impact (AIPD) ;
 - rôles PostgreSQL séparés : l'application sans droit UPDATE ni DELETE sur le journal ;
+- migrations de schéma versionnées ;
 - limitation du nombre de tentatives par adresse IP en plus du verrouillage par compte ;
 - ancrage externe régulier de la dernière empreinte du journal ;
 - chiffrement de bout en bout entre le holter et Vigie, au-dessus de LoRaWAN ;

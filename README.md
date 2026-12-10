@@ -1,10 +1,12 @@
 # Vigie
 
+[![CI](https://github.com/aka1606/vigie-holter-connecte/actions/workflows/ci.yml/badge.svg)](https://github.com/aka1606/vigie-holter-connecte/actions/workflows/ci.yml)
+
 Télésurveillance cardiaque par LoRaWAN : un holter connecté qui analyse l'ECG chez le patient, et la plateforme web avec laquelle le médecin suit ses patients, reçoit les alertes et règle les holters à distance.
 
 [![Vue 3D du système](docs/captures/vue-3d.gif)](https://aka1606.github.io/vigie-holter-connecte/vue-3d/)
 
-**[Vue 3D interactive](https://aka1606.github.io/vigie-holter-connecte/vue-3d/)** · [Protocole LoRa](docs/protocole-lora.md) · [Sécurité](docs/securite.md) · [Journal des changements](CHANGELOG.md)
+**[Vue 3D interactive](https://aka1606.github.io/vigie-holter-connecte/vue-3d/)** · [Documentation](docs/README.md) · [Architecture](docs/architecture.md) · [API](docs/api.md) · [Sécurité](docs/securite.md) · [Journal des changements](CHANGELOG.md)
 
 ## Principe
 
@@ -32,17 +34,19 @@ Une alerte non prise en charge en 15 minutes part à la garde, puis un rappel es
 
 ## Architecture
 
+```mermaid
+flowchart LR
+    SIM[Simulateur ECG] -->|analogique| ARD[Arduino<br/>modem LoRa]
+    ARD <-->|USB série| PI[Raspberry Pi<br/>détection du pouls]
+    ARD <-.->|LoRa 868 MHz<br/>6 octets| TTN[The Things Network]
+    TTN <-->|MQTT TLS| NR[Node-RED]
+    NR <--> API[API Vigie<br/>FastAPI]
+    API <--> DB[(PostgreSQL)]
+    API --> MAIL[Mails d'alerte]
+    WEB[Site du médecin<br/>React] <-->|HTTPS| API
 ```
-Simulateur ECG (Raspberry Pi Pico)
-   | signal analogique
-Arduino The Things Uno (modem LoRa RN2483)
-   | USB série, 360 échantillons/s
-Raspberry Pi : détection du pouls, stockage local, construction et envoi des trames
-   | LoRa 868 MHz, 6 octets
-Passerelle LoRaWAN --> The Things Network
-   | MQTT sur TLS, connexion sortante depuis le serveur
-Node-RED --> API Vigie (FastAPI, PostgreSQL) --> site du médecin (React, TypeScript)
-```
+
+Le détail (carte du code, règles respectées, séquences d'alerte et de réglage, modèle de données) est dans [docs/architecture.md](docs/architecture.md). Les choix structurants sont expliqués dans [docs/decisions/](docs/decisions/).
 
 ## Démarrage rapide
 
@@ -58,7 +62,7 @@ Au premier lancement, `make dev` génère des secrets propres au poste dans `ser
 
 ## Sécurité
 
-Les données traitées sont des données de santé. Les choix sont détaillés dans [docs/securite.md](docs/securite.md).
+Les données traitées sont des données de santé. Les choix et l'analyse des menaces sont détaillés dans [docs/securite.md](docs/securite.md) ; pour signaler une faille, voir [SECURITY.md](SECURITY.md).
 
 - Connexion en deux étapes : mot de passe argon2id puis code TOTP, sans rejeu possible du même code. Verrouillage de 15 minutes après 5 échecs. Mot de passe provisoire à remplacer à la première connexion.
 - Sessions côté serveur (seule l'empreinte du jeton est stockée), 30 minutes d'inactivité et 12 heures au maximum, cookie `__Host-` HttpOnly, Secure, SameSite=Strict, protection CSRF par en-tête.
@@ -75,12 +79,14 @@ holter/
 serveur/
   api/                   API FastAPI, logique de surveillance, tests
   web/                   site du médecin
-docs/                    protocole LoRa, sécurité, vue 3D, captures
+docs/                    architecture, API, configuration, sécurité, décisions, vue 3D
 ```
+
+Pour contribuer : [CONTRIBUTING.md](CONTRIBUTING.md) et [docs/developpement.md](docs/developpement.md).
 
 ## Tests et intégration continue
 
-L'API a 34 tests : décodage des trames, connexion (verrouillage, rejeu du code, protection CSRF, mot de passe provisoire), cloisonnement entre médecins, chaîne d'alerte et d'escalade, rappels, échec d'envoi des mails, confirmation des réglages, perte de signal, trames rejouées et falsification du journal. GitHub Actions lance ces tests et la compilation du site à chaque push.
+L'API a 35 tests : décodage des trames, connexion (verrouillage, rejeu du code, protection CSRF, mot de passe provisoire), cloisonnement entre médecins, accès de l'administrateur, chaîne d'alerte et d'escalade, rappels, échec d'envoi des mails, confirmation des réglages, perte de signal, trames rejouées et falsification du journal. GitHub Actions lance ces tests et la compilation du site à chaque push.
 
 ## Détection du pouls
 
