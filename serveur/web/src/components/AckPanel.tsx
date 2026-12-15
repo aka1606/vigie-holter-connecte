@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from '../lib/api'
 import { useToast } from '../lib/toast'
 
@@ -9,43 +9,63 @@ export const OUTCOMES: [string, string][] = [
   ['fausse_alerte', 'Fausse alerte (électrode, artefact)'],
   ['autre', 'Autre'],
 ]
+export const OUTCOME_LABEL = Object.fromEntries(OUTCOMES)
 
-/** Prise en charge d'une alerte : le médecin indique ce qu'il a fait, en un clic. */
-export function AckPanel({ alertId, patient, onDone }: { alertId: number; patient: string; onDone: () => void }) {
+/** Prise en charge d'une alerte : le médecin indique ce qu'il a fait. */
+export function AckForm({ alertId, patient, onCancel, onDone }: {
+  alertId: number; patient: string; onCancel: () => void; onDone: (outcome: string) => void
+}) {
   const toast = useToast()
-  const [open, setOpen] = useState(false)
   const [outcome, setOutcome] = useState<string | null>(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
-  const submit = async () => {
-    if (!outcome) return
-    setBusy(true)
+  const [err, setErr] = useState<string | null>(null)
+  const [confirmDiscard, setConfirmDiscard] = useState(false)
+  const first = useRef<HTMLInputElement>(null)
+  useEffect(() => { first.current?.focus() }, [])
+  const dirty = outcome !== null || note.trim() !== ''
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!outcome) { setErr('Choisissez la conduite tenue.'); return }
+    setBusy(true); setErr(null)
     try {
-      await api(`/alerts/${alertId}/ack`, { method: 'POST', json: { outcome, note: note || null } })
+      await api(`/alerts/${alertId}/ack`, { method: 'POST', json: { outcome, note: note.trim() || null } })
       toast(`Alerte de ${patient} prise en charge. L'escalade vers la garde est annulée.`)
-      onDone()
-    } catch (e) { toast((e as Error).message, 'err') } finally { setBusy(false) }
+      onDone(outcome)
+    } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   }
-  if (!open) return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-      <button className="btn primary" onClick={() => setOpen(true)} aria-describedby={`ack-help-${alertId}`}>Prendre en charge</button>
-      <span id={`ack-help-${alertId}`} style={{ fontSize: 12, color: 'var(--mute)' }}>Arrête l'escalade vers la garde et trace votre décision.</span>
-    </div>
-  )
+  const cancel = () => {
+    if (dirty && !confirmDiscard) { setConfirmDiscard(true); return }
+    onCancel()
+  }
+
   return (
-    <fieldset style={{ border: '1px solid var(--line2)', borderRadius: 8, padding: 12, margin: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-      <legend className="caps" style={{ color: 'var(--mute)', padding: '0 6px' }}>CONDUITE TENUE</legend>
-      {OUTCOMES.map(([k, label]) => (
-        <label key={k} style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 36, padding: '0 10px', borderRadius: 6, border: `1px solid ${outcome === k ? 'var(--white)' : 'var(--line2)'}`, color: outcome === k ? 'var(--white)' : 'var(--mute2)', cursor: 'pointer', fontSize: 13.5 }}>
-          <input type="radio" name={`outcome-${alertId}`} value={k} checked={outcome === k} onChange={() => setOutcome(k)} />{label}
-        </label>
-      ))}
-      <input className="field" placeholder="Note (facultatif)" aria-label="Note pour le dossier" value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} style={{ minHeight: 38, fontSize: 13.5 }} />
-      <div style={{ display: 'flex', gap: 8 }}>
-        <button className="btn primary" style={{ flex: 1 }} disabled={!outcome || busy} onClick={submit}>Confirmer</button>
-        <button className="btn" onClick={() => { setOpen(false); setOutcome(null) }}>Annuler</button>
+    <form className="ack" onSubmit={submit} onKeyDown={(e) => { if (e.key === 'Escape') cancel() }}>
+      <fieldset>
+        <legend className="caps">Conduite tenue</legend>
+        <div className="ack-options">
+          {OUTCOMES.map(([k, label], i) => (
+            <label key={k} className={`choice${outcome === k ? ' on' : ''}`}>
+              <input ref={i === 0 ? first : undefined} type="radio" name={`outcome-${alertId}`} value={k}
+                checked={outcome === k} onChange={() => { setOutcome(k); setErr(null); setConfirmDiscard(false) }} />
+              {label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <label className="ack-note">
+        <span className="caps">Note <span style={{ fontWeight: 500, letterSpacing: 0, textTransform: 'none' }}>(facultatif)</span></span>
+        <textarea className="field" rows={2} maxLength={500} value={note} placeholder="Ajoutée au journal du patient"
+          onChange={(e) => { setNote(e.target.value); setConfirmDiscard(false) }} />
+      </label>
+      <div className="ack-actions">
+        <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Enregistrement…' : 'Confirmer la prise en charge'}</button>
+        <button type="button" className="btn" onClick={cancel}>{confirmDiscard ? 'Abandonner la saisie' : 'Annuler'}</button>
+        <span className="ack-hint" role={err ? 'alert' : undefined} style={{ color: err ? 'var(--red)' : undefined }}>
+          {err ?? (confirmDiscard ? 'La saisie sera perdue. Cliquez à nouveau pour confirmer.' : 'Arrête l’escalade vers la garde et trace votre décision.')}
+        </span>
       </div>
-      {!outcome && <span style={{ fontSize: 12, color: 'var(--mute)' }}>Choisissez ce que vous avez fait pour confirmer.</span>}
-    </fieldset>
+    </form>
   )
 }

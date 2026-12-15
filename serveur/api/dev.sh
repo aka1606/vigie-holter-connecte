@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Lance Vigie en local sur http://127.0.0.1:8000 (SQLite, sans Docker).
+# Lance Vigie en local sur http://127.0.0.1:8000 (SQLite, sans Docker). VIGIE_HOST=0.0.0.0 pour l'ouvrir au réseau local.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -26,6 +26,9 @@ fi
 set -a; source .env.dev; set +a
 
 .venv-local/bin/python -m app.seed
+# VIGIE_HOST=0.0.0.0 ./dev.sh : écoute aussi sur le réseau local, pour que le Node-RED de la Raspberry joigne l'API.
+HOST="${VIGIE_HOST:-127.0.0.1}"
 echo
 echo "Documentation interactive : http://127.0.0.1:8000/docs"
-exec .venv-local/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
+[ "$HOST" != "127.0.0.1" ] && echo "API joignable sur le réseau : http://$(ipconfig getifaddr en0 2>/dev/null || hostname):8000"
+exec .venv-local/bin/uvicorn app.main:app --host "$HOST" --port 8000 --reload

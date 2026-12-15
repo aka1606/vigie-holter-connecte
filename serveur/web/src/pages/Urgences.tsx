@@ -1,85 +1,143 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, type Alert, type Uplink } from '../lib/api'
-import { usePolling, useAuth } from '../lib/auth'
-import { hhmm, KIND_LABEL, minutesBetween, SEVERITY_LABEL, toDate } from '../lib/format'
+import { usePolling } from '../lib/auth'
+import { ago, freshness, hhmm, KIND_LABEL, minutesBetween, SEVERITY_LABEL, toDate } from '../lib/format'
 import { Layout } from '../components/Layout'
 import { Trend } from '../components/Trend'
 import { BigRate } from '../components/Limits'
-import { AckPanel } from '../components/AckPanel'
+import { AckForm } from '../components/AckPanel'
 
 const COLOR = { critique: 'var(--red)', importante: 'var(--amber)', info: 'var(--cyan)' } as const
+const INTERVAL = 10 // rythme normal attendu (min), la liste ne connaît pas le rythme de chaque patient
+
+/** État de l'escalade, en texte : la couleur ne porte jamais seule l'information. */
+export function EscalationStatus({ a }: { a: Alert }) {
+  const left = a.escalate_at ? minutesBetween(new Date(), toDate(a.escalate_at)) : null
+  return (
+    <div className="status">
+      {a.escalated_at
+        ? <span style={{ color: 'var(--red)' }}><i className="glyph">▲</i>Garde prévenue à {hhmm(a.escalated_at)}</span>
+        : left !== null
+          ? left <= 0
+            ? <span style={{ color: 'var(--red)' }}><i className="glyph">▲</i>Garde prévenue imminente</span>
+            : <span><i className="glyph" style={{ color: 'var(--mute)' }}>○</i>Garde prévenue dans <b className="mono">{left} min</b></span>
+          : null}
+      {a.resolved_at && <span style={{ color: 'var(--green)' }}><i className="glyph">✓</i>Revenu dans les limites à {hhmm(a.resolved_at)}</span>}
+      <span className="status-sub">Non prise en charge</span>
+    </div>
+  )
+}
 
 function AlertRow({ a, onDone }: { a: Alert; onDone: () => void }) {
-  const { me } = useAuth()
   const [ups, setUps] = useState<Uplink[]>([])
+  const [ack, setAck] = useState(false)
   const end = new Date(), start = new Date(end.getTime() - 6 * 3600e3)
   useEffect(() => {
     api<Uplink[]>(`/patients/${a.patient_id}/uplinks?start=${start.toISOString()}&end=${end.toISOString()}`).then(setUps).catch(() => setUps([]))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [a.id, a.last_uplink?.received_at])
   const color = COLOR[a.severity]
-  const fcColor = a.last_uplink && a.last_uplink.state === 'normal' ? 'var(--green)' : color
-  const left = a.escalate_at ? minutesBetween(new Date(), toDate(a.escalate_at)) : null
-  const signal = a.kind === 'perte_signal' || a.kind === 'reglage_non_applique'
   const lu = a.last_uplink
+  const fcColor = lu && lu.state === 'normal' ? 'var(--green)' : color
+  const signal = a.kind === 'perte_signal' || a.kind === 'electrodes' || a.kind === 'reglage_non_applique'
+  const mine = a.mine !== false
+  const fresh = lu ? freshness(lu.received_at, INTERVAL) : null
+  const low = a.limits?.low ?? 50, high = a.limits?.high ?? 120
+
   return (
-    <article className="row" style={{ padding: '26px 0', display: 'flex', flexWrap: 'wrap', gap: '20px 44px', alignItems: 'center' }}>
-      <div style={{ flex: '0 1 220px' }}>
-        <div className="caps" style={{ color, display: 'flex', alignItems: 'center', gap: 8 }}><span className="sq" style={{ background: color }} />{SEVERITY_LABEL[a.severity]}</div>
-        <Link to={`/patients/${a.patient_id}`} style={{ display: 'block', marginTop: 8, fontSize: 18, fontWeight: 600, color: 'var(--white)', textDecoration: 'none' }}>Patient {a.patient_code}</Link>
-        <div className="mono" style={{ marginTop: 6, fontSize: 12.5, color: 'var(--mute2)' }}>{KIND_LABEL[a.kind]} depuis {hhmm(a.started_at)}</div>
-        {a.resolved_at && <div className="mono" style={{ fontSize: 12, color: 'var(--green)' }}>revenu dans les limites à {hhmm(a.resolved_at)}</div>}
+    <article className={`alert-row${mine ? ' clickable' : ''}`} style={{ '--sev': color } as React.CSSProperties}>
+      <div className="ar-id">
+        <div className="caps sev" style={{ color }}><span className="sq" style={{ background: color }} />{SEVERITY_LABEL[a.severity]}</div>
+        {mine
+          ? <Link to={`/patients/${a.patient_id}`} className="ar-name stretch">Patient {a.patient_code}</Link>
+          : <span className="ar-name">Patient {a.patient_code}</span>}
+        <div className="ar-kind mono">{KIND_LABEL[a.kind]} depuis {hhmm(a.started_at)}</div>
       </div>
+
       {signal ? (
-        <div className="mono" style={{ flex: '1 1 300px', fontSize: 13, color: 'var(--mute2)' }}>
-          {a.kind === 'perte_signal' && lu ? <>dernier message {hhmm(lu.received_at)} ({minutesBetween(toDate(lu.received_at), new Date())} min) · dernière FC {lu.hr_mean ?? '—'}</> : 'le holter n’a pas confirmé le nouveau réglage'}
+        <div className="ar-signal mono">
+          {a.kind === 'perte_signal'
+            ? <>Plus aucun message du holter{lu ? <> depuis {hhmm(lu.received_at)}, {ago(minutesBetween(toDate(lu.received_at), new Date()))}</> : null}.<br />Holter éteint, batterie vide ou hors de portée de la passerelle.</>
+            : a.kind === 'electrodes'
+              ? <>Le holter émet toujours{lu ? <> (dernier message {ago(minutesBetween(toDate(lu.received_at), new Date()))})</> : null} mais ne détecte plus de battement.<br />Patch retiré ou électrode décollée.</>
+              : 'Le holter n’a pas confirmé le dernier réglage envoyé.'}
         </div>
       ) : (
         <>
-          <div style={{ flex: '0 0 auto' }}><BigRate value={lu?.hr_mean ?? a.value} low={a.limits?.low ?? 50} high={a.limits?.high ?? 120} color={fcColor} /></div>
-          <div style={{ flex: '1 1 240px' }}>
-            <Trend uplinks={ups} low={a.limits?.low ?? 50} high={a.limits?.high ?? 120} start={start} end={end} height={64} alertFrom={a.started_at} accent={color} label={`FC des 6 dernières heures du patient ${a.patient_code}`} />
-            <div className="mono" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11.5, color: 'var(--dim)', marginTop: 4 }}><span>−6 h</span><span>limite {a.limit ?? '—'} · valeur {a.value ?? '—'}</span><span>{lu ? hhmm(lu.received_at) : ''}</span></div>
+          <div className="ar-fc">
+            <BigRate value={lu?.hr_mean ?? a.value} low={low} high={high} color={fcColor} size={52} />
+            <div className="ar-meta mono" style={{ color: fresh?.late ? 'var(--amber)' : undefined }}>
+              {lu ? <>moy. du dernier envoi<br />{fresh!.late ? 'en retard · ' : ''}{ago(fresh!.age)}</> : 'aucun envoi'}
+            </div>
+          </div>
+          <div className="ar-trend">
+            <Trend uplinks={ups} low={low} high={high} start={start} end={end} height={64} alertFrom={a.started_at} accent={color} label={`FC des 6 dernières heures du patient ${a.patient_code}`} />
+            <div className="ar-axis mono">
+              <span>−6 h</span>
+              <span title="Valeur extrême de l'envoi qui a déclenché l'alerte">déclenchée : <b>{a.value ?? '—'}</b> {a.kind === 'fc_basse' ? '<' : '>'} limite {a.limit ?? '—'}</span>
+              <span>{lu ? hhmm(lu.received_at) : ''}</span>
+            </div>
           </div>
         </>
       )}
-      <div style={{ flex: '0 1 220px', display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {me?.role === 'medecin' && <AckPanel alertId={a.id} patient={`Patient ${a.patient_code}`} onDone={onDone} />}
-        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13.5 }}>
-          <span className="mono" style={{ fontSize: 12, color: 'var(--mute)' }}>
-            {a.escalated_at ? <span style={{ color: 'var(--red)' }}>garde prévenue {hhmm(a.escalated_at)}</span> : left !== null ? (left <= 0 ? <span style={{ color: 'var(--red)' }}>garde prévenue imminente</span> : <>garde prévenue dans <span style={{ color: 'var(--white)' }}>{left} min</span></>) : null}
-          </span>
-          <span style={{ display: 'flex', gap: 14 }}>
-            {!signal && <Link className="link" to={`/patients/${a.patient_id}#reglages`}>Limites</Link>}
-            <Link className="link" to={`/patients/${a.patient_id}`}>Dossier</Link>
-          </span>
-        </div>
+
+      <div className="ar-status">
+        <EscalationStatus a={a} />
+        {mine
+          ? <Link to={`/patients/${a.patient_id}#reglages`} className="ar-sub link">Réglages</Link>
+          : <div className="ar-sub">
+              <span className="mono" style={{ fontSize: 12, color: 'var(--mute)' }}>patient d'un autre médecin</span>
+              {!ack && <button className="btn sm" onClick={() => setAck(true)}>Prendre en charge</button>}
+            </div>}
       </div>
+
+      {ack && (
+        <div className="ar-ack">
+          <AckForm alertId={a.id} patient={`Patient ${a.patient_code}`} onCancel={() => setAck(false)} onDone={() => { setAck(false); onDone() }} />
+        </div>
+      )}
     </article>
   )
 }
 
+type Filter = 'tous' | 'critique' | 'importante' | 'info'
+
 export function Urgences() {
   const { data, error, reload } = usePolling(() => api<Alert[]>('/alerts'), 10000)
+  const [filter, setFilter] = useState<Filter>('tous')
   const alerts = data ?? []
   const count = (s: string) => alerts.filter((a) => a.severity === s).length
+  const shown = alerts.filter((a) => filter === 'tous' || a.severity === filter)
   useEffect(() => { document.title = alerts.length ? `(${alerts.length}) Urgences · Vigie` : 'Urgences · Vigie' }, [alerts.length])
+  const tab = (k: Filter, label: string, color: string) => {
+    const n = k === 'tous' ? alerts.length : count(k)
+    return (
+      <button key={k} className="tab" aria-pressed={filter === k} onClick={() => setFilter(k)} disabled={k !== 'tous' && n === 0 && filter !== k}>
+        {k !== 'tous' && <span className="sq" style={{ background: n ? color : 'var(--line2)' }} />}
+        {label}<span className="mono tab-n">{n}</span>
+      </button>
+    )
+  }
   return (
     <Layout urgent={alerts.length}>
-      <div className="caps" style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 22px', padding: '22px 0 10px', fontSize: 13 }}>
-        <span style={{ color: count('critique') ? 'var(--red)' : 'var(--dim)' }}>{count('critique')} CRITIQUE{count('critique') > 1 ? 'S' : ''}</span>
-        <span style={{ color: count('importante') ? 'var(--amber)' : 'var(--dim)' }}>{count('importante')} IMPORTANTE{count('importante') > 1 ? 'S' : ''}</span>
-        <span style={{ color: 'var(--dim)' }}>{count('info')} INFO</span>
+      <div className="toolbar">
+        <div role="group" aria-label="Filtrer par gravité" className="tabs">
+          {tab('tous', 'Toutes', 'var(--white)')}{tab('critique', 'Critiques', 'var(--red)')}
+          {tab('importante', 'Importantes', 'var(--amber)')}{tab('info', 'Info', 'var(--cyan)')}
+        </div>
+        <span className="mono toolbar-hint">triées par gravité puis échéance d'escalade</span>
       </div>
-      {error && <div className="err">{error}</div>}
+      {error && <div className="err" role="alert">{error}</div>}
+      {!data && !error && <div className="empty"><div className="empty-sub">Chargement des urgences…</div></div>}
       {data && alerts.length === 0 && (
-        <div style={{ padding: '80px 0', textAlign: 'center' }}>
-          <div style={{ fontSize: 22, color: 'var(--white)', fontWeight: 600 }}>Aucune urgence</div>
-          <div style={{ color: 'var(--mute)', marginTop: 6 }}>Tous vos patients sont dans leurs limites. <Link className="link" to="/patients">Voir les patients →</Link></div>
+        <div className="empty">
+          <div className="empty-title">Aucune urgence</div>
+          <div className="empty-sub">Tous vos patients sont dans leurs limites. <Link className="link" to="/patients">Voir les patients →</Link></div>
         </div>
       )}
-      {alerts.map((a) => <AlertRow key={a.id} a={a} onDone={reload} />)}
+      {data && alerts.length > 0 && shown.length === 0 && <div className="empty"><div className="empty-sub">Aucune alerte dans cette catégorie.</div></div>}
+      <div className="alert-list">{shown.map((a) => <AlertRow key={a.id} a={a} onDone={reload} />)}</div>
     </Layout>
   )
 }

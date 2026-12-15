@@ -32,3 +32,8 @@ dev-secrets.json
 
 # Identifiants LoRaWAN
 holter/arduino/**/secrets.h
+
+# Raspberry : données et configuration locales du holter
+holter/pi/app/data/
+holter/pi/app/mosquitto/
+holter/pi/app/seuils.json

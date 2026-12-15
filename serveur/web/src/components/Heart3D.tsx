@@ -1,8 +1,9 @@
 import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 
-/** Cœur en volume qui bat au rythme donné (battements par minute). */
-export function Heart3D({ bpm, size = 120, color = '#e0262f' }: { bpm: number; size?: number; color?: string }) {
+/** Cœur en volume qui bat au rythme donné (battements par minute).
+ *  `still` : mesure ancienne ou signal perdu, le cœur reste immobile pour ne pas suggérer du temps réel. */
+export function Heart3D({ bpm, size = 120, color = '#e0262f', still = false }: { bpm: number; size?: number; color?: string; still?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
   const bpmRef = useRef(bpm)
   bpmRef.current = bpm
@@ -31,7 +32,7 @@ export function Heart3D({ bpm, size = 120, color = '#e0262f' }: { bpm: number; s
     s.bezierCurveTo(2.3, -0.4, 0.6, -1.3, 0, -1.9)
     const geo = new THREE.ExtrudeGeometry(s, { depth: 0.6, bevelEnabled: true, bevelThickness: 0.75, bevelSize: 0.55, bevelSegments: 16, curveSegments: 48 })
     geo.center()
-    const mat = new THREE.MeshPhysicalMaterial({ color, roughness: 0.32, metalness: 0.05, clearcoat: 0.8, clearcoatRoughness: 0.25, sheen: 0.4, sheenColor: new THREE.Color('#ff9aa0') })
+    const mat = new THREE.MeshPhysicalMaterial({ color, roughness: 0.32, metalness: 0.05, clearcoat: 0.8, clearcoatRoughness: 0.25, sheen: 0.4, sheenColor: new THREE.Color(still ? '#8a9099' : '#ff9aa0') })
     const heart = new THREE.Mesh(geo, mat)
     heart.rotation.set(0.12, -0.32, 0)
     scene.add(heart)
@@ -40,12 +41,17 @@ export function Heart3D({ bpm, size = 120, color = '#e0262f' }: { bpm: number; s
     const key = new THREE.DirectionalLight(0xffffff, 2.4)
     key.position.set(-3, 4, 6)
     scene.add(key)
-    const rim = new THREE.DirectionalLight(0xff6670, 1.6)
+    const rim = new THREE.DirectionalLight(still ? 0x9aa0a8 : 0xff6670, 1.6)
     rim.position.set(4, -2, -4)
     scene.add(rim)
 
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
     let frame = 0, phase = 0, last = performance.now()
+    if (still) {
+      heart.scale.setScalar(0.82)
+      renderer.render(scene, camera)
+      return () => { geo.dispose(); mat.dispose(); renderer.dispose(); el.removeChild(renderer.domElement) }
+    }
     const loop = (now: number) => {
       const dt = Math.min(0.1, (now - last) / 1000)
       last = now
@@ -63,7 +69,7 @@ export function Heart3D({ bpm, size = 120, color = '#e0262f' }: { bpm: number; s
       geo.dispose(); mat.dispose(); renderer.dispose()
       el.removeChild(renderer.domElement)
     }
-  }, [size, color])
+  }, [size, color, still])
 
   return <div ref={host} style={{ width: size, height: size, flex: 'none' }} aria-hidden="true" />
 }

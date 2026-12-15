@@ -5,11 +5,17 @@
 | Sens | Ligne | Rôle |
 |---|---|---|
 | Arduino vers Pi | `E,<valeur>` | un échantillon de l'ECG lu sur A0, 360 fois par seconde |
-| Pi vers Arduino | `TX,<octets>` | demande d'émission LoRa d'une trame |
+| Pi vers Arduino | `TX,<bpm>,<code>,<version>` | demande d'émission LoRa (trame de 3 octets, port 1) : code 0 normal, 1 FC basse, 2 FC haute, 3 aucun battement alors que l'ECG arrive (électrodes) ; version des seuils appliqués |
 | Arduino vers Pi | `DL,<basse>,<haute>` | limites reçues par downlink |
 | Arduino vers Pi | `# ...` | message d'état (join, début et fin d'émission), ignoré par le service de mesure |
 
-L'émission LoRa est bloquante sur le sketch actuel : la lecture de l'ECG s'interrompt quelques secondes pendant un envoi. Le service de la Pi devra suspendre sa surveillance de la liaison série entre `# TX debut` et `# TX fin`, sinon il croit la carte déconnectée. Une émission non bloquante est prévue.
+Deux pannes sont distinguées. Si le holter émet encore mais ne voit plus de battement depuis 10 s (patch retiré, électrode décollée), il envoie le code 3 et Vigie lève « Électrodes décollées ». S'il n'émet plus rien (éteint, batterie, hors de portée), Vigie lève « Holter injoignable » après 25 minutes sans trame.
+
+Fair use : le service compte ses envois par jour UTC et s'arrête avant 30 s d'émission (100 ms comptés par trame, soit 300 envois au plus). Côté Vigie, un holter ne reçoit pas plus de 10 réglages sur 24 h glissantes, renvois compris ; au-delà, le site refuse l'envoi et affiche le quota.
+
+Le service de la Pi demande un envoi toutes les 10 minutes (pouls moyen), et tout de suite quand le pouls sort des seuils plus de 10 s ou y revient, avec au moins 1 minute entre deux envois. Il applique les seuils reçus par `DL` et les garde dans `data/seuils.json` ; leur version n'avance que si les valeurs changent, pour qu'un downlink renvoyé ne décale pas la numérotation.
+
+L'émission LoRa est bloquante sur le sketch actuel : la lecture de l'ECG s'interrompt quelques secondes pendant un envoi ou un join. Le service suspend sa surveillance de la liaison série pendant ces moments. Si le join échoue, le sketch le retente toutes les 60 s et refuse les ordres d'envoi (`# TX ignore`) en attendant.
 
 ## Trame montante (port 1, 6 octets)
 

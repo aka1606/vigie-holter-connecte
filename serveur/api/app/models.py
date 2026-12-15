@@ -97,7 +97,7 @@ class Alert(Base):
     __tablename__ = "alerts"
     id: Mapped[int] = mapped_column(primary_key=True)
     patient_id: Mapped[int] = mapped_column(ForeignKey("patients.id"), index=True)
-    kind: Mapped[str] = mapped_column(String(24))       # fc_basse | fc_haute | perte_signal | reglage_non_applique
+    kind: Mapped[str] = mapped_column(String(24))       # fc_basse | fc_haute | perte_signal | electrodes | reglage_non_applique
     severity: Mapped[str] = mapped_column(String(12))   # critique | importante | info
     status: Mapped[str] = mapped_column(String(12), default="ouverte")  # ouverte | acquittee | close
     started_at: Mapped[datetime] = mapped_column(DateTime)

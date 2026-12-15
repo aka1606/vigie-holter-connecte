@@ -1,4 +1,5 @@
-"""Service holter : lit l'Arduino, calcule le pouls, enregistre (SQLite) et diffuse (MQTT)."""
+"""Service holter : lit l'Arduino, calcule le pouls, enregistre (SQLite), diffuse (MQTT)
+et commande les envois LoRa vers TTN (lignes TX) en appliquant les seuils recus (lignes DL)."""
 import json, os, sqlite3, subprocess, time
 from array import array
 from datetime import datetime
@@ -10,6 +11,15 @@ from pouls_live import Moniteur, PORT
 
 BASE = os.environ.get("HOLTER_DB", os.path.expanduser("~/holter/holter.db"))
 MQTT_HOTE = os.environ.get("MQTT_HOTE", "localhost")
+SEUILS = os.environ.get("HOLTER_SEUILS", os.path.join(os.path.dirname(BASE) or ".", "seuils.json"))
+INTERVALLE_TX = int(os.environ.get("TX_INTERVALLE_S", "600"))   # envoi periodique : 10 min
+ECART_MIN_TX = int(os.environ.get("TX_ECART_MIN_S", "60"))      # au moins 1 min entre deux envois
+DUREE_ALERTE = 10                                               # hors seuils pendant plus de 10 s
+SANS_BATTEMENT = 10                                             # ECG recu mais aucun battement : electrodes
+# Fair use TTN : 30 s d'emission par jour et par appareil. Une trame de 3 octets dure ~50 ms en SF7
+# et ~1,2 s en SF12 ; on compte 100 ms par trame par prudence, soit 300 envois par jour au plus.
+TEMPS_ANTENNE_MS = int(os.environ.get("TX_TEMPS_ANTENNE_MS", "100"))
+BUDGET_JOUR_S = 30
 
 
 class Stockage:
@@ -64,6 +74,111 @@ class Diffusion:
         self.client.publish("holter/pouls", json.dumps(message), retain=True)
 
 
+class Radio:
+    """Decide quand demander un envoi LoRa a l'Arduino et garde les seuils recus de TTN.
+
+    Trame demandee : "TX,<bpm>,<code>,<version>" (code 0 normal, 1 FC basse, 2 FC haute,
+    3 aucun battement detecte alors que l'ECG arrive : electrodes decollees).
+    La version des seuils renvoyee dans chaque trame sert d'accuse de reception a Vigie.
+    """
+
+    def __init__(self, chemin=SEUILS, horloge=time.monotonic):
+        self.chemin, self.horloge = chemin, horloge
+        self.bas, self.haut, self.version = 50, 120, 1
+        try:
+            with open(chemin) as f:
+                d = json.load(f)
+            self.bas, self.haut, self.version = int(d["bas"]), int(d["haut"]), int(d["version"])
+        except (OSError, ValueError, KeyError):
+            pass
+        # On suppose l'Arduino connecte : s'il a fait son join avant le demarrage du service,
+        # on n'a pas vu passer "# JOIN ok". S'il ne l'est pas, il repond "# TX ignore".
+        self.connecte = True
+        self.dernier_tx = None         # instant de la derniere demande d'envoi
+        self.etat_envoye = 0           # code annonce dans la derniere trame
+        self.hors_depuis = None        # debut du depassement de seuil en cours
+        self.forcer = True             # premier envoi des que le pouls est connu
+        self.pouls = []                # (instant, pouls) depuis le dernier envoi
+        self.dernier_battement = self.horloge()
+        self.jour, self.envois_jour = time.strftime("%Y-%m-%d", time.gmtime()), 0
+
+    def quota_atteint(self):
+        jour = time.strftime("%Y-%m-%d", time.gmtime())   # TTN compte par jour UTC
+        if jour != self.jour:
+            self.jour, self.envois_jour = jour, 0
+        return self.envois_jour * TEMPS_ANTENNE_MS >= BUDGET_JOUR_S * 1000
+
+    def _ordre(self, maintenant, valeur, etat):
+        if self.quota_atteint():
+            if self.etat_envoye != -1:
+                print("Quota TTN du jour atteint : plus d'envoi LoRa avant minuit UTC")
+            self.etat_envoye = -1      # pour renvoyer l'etat reel des que le quota revient
+            return None
+        self.envois_jour += 1
+        self.pouls, self.dernier_tx, self.etat_envoye, self.forcer = [], maintenant, etat, False
+        return f"TX,{max(0, min(255, round(valeur)))},{etat},{self.version % 16}"
+
+    def _peut_envoyer(self, maintenant, etat):
+        ecart = None if self.dernier_tx is None else maintenant - self.dernier_tx
+        periodique = ecart is None or ecart >= INTERVALLE_TX
+        evenement = (etat != self.etat_envoye or self.forcer) and (ecart is None or ecart >= ECART_MIN_TX)
+        return periodique, evenement
+
+    def verifier(self):
+        """Appelee a chaque mesure : signale l'absence de battement alors que l'ECG arrive
+        (patch retire, electrode decollee). Le holter, lui, continue d'emettre."""
+        maintenant = self.horloge()
+        if not self.connecte or maintenant - self.dernier_battement < SANS_BATTEMENT:
+            return None
+        periodique, evenement = self._peut_envoyer(maintenant, 3)
+        return self._ordre(maintenant, 0, 3) if periodique or evenement else None
+
+    def code(self, bpm):
+        return 1 if bpm < self.bas else 2 if bpm > self.haut else 0
+
+    def battement(self, bpm):
+        """Nouveau pouls calcule : renvoie la ligne TX a ecrire, ou None."""
+        if bpm is None:
+            return None
+        maintenant = self.horloge()
+        self.dernier_battement = maintenant
+        self.pouls.append((maintenant, bpm))
+        self.pouls = [(t, b) for t, b in self.pouls if maintenant - t <= INTERVALLE_TX]
+        etat = self.code(bpm)
+        if etat == 0:
+            self.hors_depuis = None
+        elif self.hors_depuis is None:
+            self.hors_depuis = maintenant
+        # etat confirme : hors seuils depuis plus de DUREE_ALERTE, ou revenu dans les seuils
+        precedent = self.etat_envoye if self.etat_envoye in (0, 1, 2) else 0
+        confirme = etat if etat == 0 or maintenant - self.hors_depuis >= DUREE_ALERTE else precedent
+        if not self.connecte:
+            return None
+        periodique, evenement = self._peut_envoyer(maintenant, confirme)
+        if not (periodique or evenement):
+            return None
+        # trame periodique : moyenne depuis le dernier envoi ; evenement : la valeur qui l'a declenche
+        valeur = bpm if evenement and not periodique else sum(b for _, b in self.pouls) / len(self.pouls)
+        return self._ordre(maintenant, valeur, confirme)
+
+    def seuils_recus(self, bas, haut):
+        """Ligne DL de l'Arduino. La version n'avance que si les seuils changent vraiment,
+        pour qu'un downlink renvoye par Vigie ne decale pas la numerotation."""
+        if (bas, haut) != (self.bas, self.haut):
+            self.bas, self.haut, self.version = bas, haut, self.version + 1
+            tmp = self.chemin + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump({"bas": bas, "haut": haut, "version": self.version}, f)
+            os.replace(tmp, self.chemin)
+        self.forcer = True             # le prochain envoi confirmera la version a Vigie
+
+    def etat_arduino(self, ligne):
+        if "JOIN ok" in ligne:
+            self.connecte, self.forcer = True, True
+        elif "JOIN echec" in ligne or "TX ignore" in ligne:
+            self.connecte = False
+
+
 def heure_synchronisee():
     # Dans Docker, timedatectl n'existe pas : on lit le fichier que systemd-timesyncd
     # cree sur la Pi une fois l'heure synchronisee (dossier partage avec le conteneur).
@@ -88,21 +203,40 @@ def attendre_heure():
 def main():
     import serial
     attendre_heure()
-    mon, sto, dif = Moniteur(), Stockage(), Diffusion(MQTT_HOTE)
+    mon, sto, dif, radio = Moniteur(), Stockage(), Diffusion(MQTT_HOTE), Radio()
     ser = serial.Serial(PORT, 115200, timeout=1)
     vides = 0
+    silence_jusqua = time.monotonic() + 15     # join au demarrage : l'Arduino se tait quelques secondes
     print(f"Enregistrement dans {BASE} (Ctrl+C pour arreter)")
+    print(f"Seuils {radio.bas}-{radio.haut} bpm (version {radio.version}), envoi LoRa toutes les {INTERVALLE_TX // 60} min")
     while True:
         ligne = ser.readline().decode(errors="ignore").strip()
         if not ligne:
             vides += 1
-            if vides >= 3:
+            # pendant un envoi LoRa ou un join, l'Arduino ne lit plus l'ECG : ce n'est pas une panne
+            # tant que le join TTN n'est pas fait, l'Arduino le retente et se tait : on patiente plus
+            if vides >= (3 if radio.connecte else 15) and time.monotonic() > silence_jusqua:
                 print("Aucune mesure depuis 3 s, reconnexion a l'Arduino...")
                 ser.close(); time.sleep(1)
                 ser = serial.Serial(PORT, 115200, timeout=1)
                 vides = 0
+                silence_jusqua = time.monotonic() + 15
             continue
         vides = 0
+        if ligne.startswith("#"):
+            print(f"Arduino {ligne}")
+            radio.etat_arduino(ligne)
+            if "TX debut" in ligne or "JOIN" in ligne:
+                silence_jusqua = time.monotonic() + 15
+            continue
+        if ligne.startswith("DL,"):
+            try:
+                bas, haut = (int(x) for x in ligne[3:].split(",")[:2])
+            except ValueError:
+                continue
+            radio.seuils_recus(bas, haut)
+            print(f"Nouveaux seuils recus de TTN : {bas}-{haut} bpm (version {radio.version})")
+            continue
         if not ligne.startswith("E,"):
             continue
         try:
@@ -110,6 +244,11 @@ def main():
         except ValueError:
             continue
         maintenant = time.time()
+        ordre = radio.verifier() if mon.n % FS == 0 else None    # une verification par seconde
+        if ordre:
+            ser.write((ordre + "\n").encode())
+            silence_jusqua = time.monotonic() + 15
+            print(f"{datetime.now():%H:%M:%S}  aucun battement depuis {SANS_BATTEMENT} s, envoi LoRa : {ordre}")
         sto.mesure(valeur, maintenant)
         dif.mesure(valeur, maintenant)
         for pos in mon.ajouter(valeur):
@@ -119,6 +258,11 @@ def main():
             dif.battement(t, bpm)
             heure = datetime.fromtimestamp(t).strftime("%H:%M:%S")
             print(f"{heure}  pouls : {bpm:.0f} bpm" if bpm else f"{heure}  battement")
+            ordre = radio.battement(bpm)
+            if ordre:
+                ser.write((ordre + "\n").encode())
+                silence_jusqua = time.monotonic() + 15
+                print(f"{heure}  envoi LoRa demande : {ordre}")
 
 
 if __name__ == "__main__":

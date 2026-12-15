@@ -59,6 +59,8 @@ def decode_uplink(raw: bytes, thr_low: int = 50, thr_high: int = 120) -> UplinkD
         )
     if len(raw) == 3:  # format du premier sketch : FC, code (0 = normal), version
         bpm, code, version = raw
+        if code == 3:  # le holter tourne mais ne voit plus de battement : électrodes décollées
+            return UplinkData("evenement", None, None, None, "pas_de_signal", False, False, version, None)
         state = "normal"
         if code:
             state = "fc_basse" if bpm < thr_low else "fc_haute" if bpm > thr_high else "normal"

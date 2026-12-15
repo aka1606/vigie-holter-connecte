@@ -25,9 +25,7 @@ ACCOUNTS = [("admin@vigie.test", "Admin Vigie", "admin"),
 # code patient, ttn_device_id, DevEUI, FC de base, limites basses
 PATIENTS = [("1", "holter-patient-1", "0004A30B001E43CB", 72, 50),
             ("231", "holter-231", "70B3D57ED0000231", 71, 50),
-            ("207", "holter-207", "70B3D57ED0000207", 91, 50),
-            ("209", "holter-209", "70B3D57ED0000209", 86, 50),
-            ("117", "holter-117", "70B3D57ED0000117", 51, 45)]
+            ("207", "holter-207", "70B3D57ED0000207", 91, 50)]
 
 
 def _history(db, patient: Patient, holter: Holter, base: int, end_minutes_ago: int, rnd: random.Random):
@@ -75,8 +73,7 @@ def main():
                     referent_id=users["durand@vigie.test"].id, thr_low=low)
         db.add(p)
         db.flush()
-        # 209 s'arrête d'émettre il y a 32 min : la perte de signal apparaîtra au premier passage des tâches.
-        _history(db, p, h, base, 32 if code == "209" else 6, rnd)
+        _history(db, p, h, base, 6, rnd)
     db.commit()
     SECRETS_FILE.write_text(json.dumps(secrets_out, indent=2))
     print(f"Comptes créés (mot de passe : {password}) :")

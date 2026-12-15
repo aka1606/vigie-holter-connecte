@@ -59,6 +59,7 @@ def _patient_json(db: Session, p: Patient) -> dict:
             "limits": {"low": p.thr_low, "high": p.thr_high, "version": p.thr_version, "state": p.thr_state},
             "interval_min": p.interval_min, "reinforced_until": p.reinforced_until,
             "rhythm_state": p.rhythm_state or "applied",
+            "downlinks_24h": monitoring.downlinks_24h(db, p, utcnow()), "downlink_quota": monitoring.DOWNLINK_QUOTA,
             "status": ["critique", "importante", "info", "stable"][level],
             "last_uplink": _uplink_json(last) if last else None, "alerts_7d": week,
             "open_alerts": [_alert_json(a) for a in open_alerts]}
@@ -80,6 +81,8 @@ def urgent(user: User = Depends(require_medecin), db: Session = Depends(get_db))
         last = _last_uplink(db, a.patient_id)
         item["last_uplink"] = _uplink_json(last) if last else None
         item["limits"] = {"low": a.patient.thr_low, "high": a.patient.thr_high}
+        # faux pour une alerte escaladée d'un autre médecin : le dossier n'est pas accessible
+        item["mine"] = a.patient.referent_id == user.id
         out.append(item)
     return out
 
@@ -143,7 +146,10 @@ class LimitsIn(BaseModel):
 @router.put("/patients/{patient_id}/limits")
 def set_limits(patient_id: int, body: LimitsIn, user: User = Depends(require_medecin), db: Session = Depends(get_db)):
     p = _patient_for(db, patient_id, user)
-    dl = monitoring.request_limits(db, p, body.low, body.high, user, utcnow())
+    try:
+        dl = monitoring.request_limits(db, p, body.low, body.high, user, utcnow())
+    except monitoring.QuotaError as exc:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, str(exc))
     db.commit()
     return {"version": p.thr_version, "state": p.thr_state, "downlink": dl.status}
 
@@ -156,7 +162,10 @@ class RhythmIn(BaseModel):
 @router.put("/patients/{patient_id}/rhythm")
 def set_rhythm(patient_id: int, body: RhythmIn, user: User = Depends(require_medecin), db: Session = Depends(get_db)):
     p = _patient_for(db, patient_id, user)
-    dl = monitoring.request_rhythm(db, p, body.mode == "renforce", body.duration_min, user, utcnow())
+    try:
+        dl = monitoring.request_rhythm(db, p, body.mode == "renforce", body.duration_min, user, utcnow())
+    except monitoring.QuotaError as exc:
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, str(exc))
     db.commit()
     return {"interval_min": p.interval_min, "reinforced_until": p.reinforced_until, "downlink": dl.status}
 

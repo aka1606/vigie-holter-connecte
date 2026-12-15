@@ -34,13 +34,13 @@ export type Alert = {
   id: number; patient_id: number; patient_code: string; kind: string; severity: 'critique' | 'importante' | 'info'
   status: string; started_at: string; value: number | null; limit: number | null; escalate_at: string | null
   escalated_at: string | null; resolved_at: string | null; ack_at: string | null; ack_note: string | null; ack_outcome?: string | null
-  last_uplink?: Uplink | null; limits?: { low: number; high: number }
+  last_uplink?: Uplink | null; limits?: { low: number; high: number }; mine?: boolean
 }
 export type Patient = {
   id: number; code: string; display_name: string; phone: string | null; photo: string | null; holter: string | null
   referent: string | null; limits: { low: number; high: number; version: number; state: string }
   interval_min: number; reinforced_until: string | null; rhythm_state?: string; status: 'critique' | 'importante' | 'info' | 'stable'
-  last_uplink: Uplink | null; alerts_7d: number; open_alerts: Alert[]
+  last_uplink: Uplink | null; alerts_7d: number; open_alerts: Alert[]; downlinks_24h?: number; downlink_quota?: number
 }
 export type Me = { id: number; full_name: string; email: string; role: 'medecin' | 'admin'; available: boolean; must_change_password?: boolean }
 export type AuditEntry = { id: number; at: string; actor: string; patient_id: number | null; event: string; details: Record<string, unknown>; hash: string }

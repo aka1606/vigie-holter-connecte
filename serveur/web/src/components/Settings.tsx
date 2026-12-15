@@ -19,7 +19,7 @@ function Stepper({ id, label, value, min, max, onChange }: { id: string; label: 
   )
 }
 
-/** Réglages du holter, toujours visibles dans le dossier. */
+/** Réglages du holter (limites d'alarme et rythme des envois), dans la section « Configuration du Holter » du dossier. */
 export function Settings({ p, onSaved }: { p: Patient; onSaved: () => void }) {
   const toast = useToast()
   const [low, setLow] = useState(p.limits.low)
@@ -31,6 +31,9 @@ export function Settings({ p, onSaved }: { p: Patient; onSaved: () => void }) {
   const changed = low !== p.limits.low || high !== p.limits.high
   const gapOk = high - low >= 20
   const pending = p.limits.state !== 'applied'
+  const quota = p.downlink_quota ?? 10
+  const used = p.downlinks_24h ?? 0
+  const full = used >= quota
 
   const sendLimits = async () => {
     try {
@@ -48,9 +51,13 @@ export function Settings({ p, onSaved }: { p: Patient; onSaved: () => void }) {
   }
 
   return (
-    <section id="reglages" aria-labelledby="h-reglages" style={{ borderTop: '1px solid var(--line)', padding: '22px 0 26px' }}>
-      <h2 id="h-reglages" className="caps" style={{ color: 'var(--mute)', margin: '0 0 16px', fontSize: 11.5 }}>RÉGLAGES DU HOLTER</h2>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '28px 56px' }}>
+    <div className="settings">
+      <p className="mono" style={{ margin: '0 0 18px', fontSize: 12, color: full ? 'var(--red)' : used >= quota - 2 ? 'var(--amber)' : 'var(--mute)' }}>
+        {full
+          ? `Quota TTN atteint : ${used} réglages envoyés au holter sur 24 h. Nouvel envoi possible quand les plus anciens sortiront de la fenêtre.`
+          : `Réglages envoyés au holter sur 24 h : ${used} / ${quota} (limite du réseau TTN). Les renvois automatiques comptent aussi.`}
+      </p>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '28px 56px' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
             <span style={{ fontWeight: 600, color: 'var(--white)' }}>Limites d'alarme</span>
@@ -67,7 +74,7 @@ export function Settings({ p, onSaved }: { p: Patient; onSaved: () => void }) {
               : 'Il faut au moins 20 bpm d’écart entre les deux limites.'}
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <button className="btn primary" disabled={!changed || !gapOk} onClick={sendLimits}>Envoyer au holter</button>
+            <button className="btn primary" disabled={!changed || !gapOk || full} onClick={sendLimits}>Envoyer au holter</button>
             {changed && <button className="btn" onClick={() => { setLow(p.limits.low); setHigh(p.limits.high) }}>Annuler</button>}
           </div>
           <span style={{ fontSize: 12, color: 'var(--dim)' }}>Le holter reçoit le réglage juste après son prochain envoi (≤ {p.interval_min} min) et le confirme à l'envoi suivant.</span>
@@ -95,10 +102,10 @@ export function Settings({ p, onSaved }: { p: Patient; onSaved: () => void }) {
                 <option value={60}>1 heure</option><option value={120}>2 heures</option><option value={360}>6 heures</option>
               </select>puis retour automatique à 10 min</label>
           )}
-          <div><button className="btn primary" disabled={mode === (p.interval_min === 5 ? 'renforce' : 'normal')} onClick={() => sendRhythm(mode)}>Appliquer</button></div>
+          <div><button className="btn primary" disabled={full || mode === (p.interval_min === 5 ? 'renforce' : 'normal')} onClick={() => sendRhythm(mode)}>Appliquer</button></div>
           <span style={{ fontSize: 12, color: 'var(--dim)' }}>Le rythme renforcé double la consommation radio : il est limité dans le temps.</span>
         </div>
       </div>
-    </section>
+    </div>
   )
 }

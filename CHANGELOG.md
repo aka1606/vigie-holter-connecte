@@ -1,5 +1,21 @@
 # Journal des changements
 
+## 15 décembre 2026
+
+- Données de démonstration réduites à trois patients : 1 (holter réel), 231 et 207.
+- Raspberry : le code du service (`holter/pi/app`) entre dans le dépôt. Le service commande maintenant les envois LoRa (toutes les 10 min et sur changement d'état), applique et garde les seuils reçus de TTN, affiche les messages de l'Arduino et ne coupe plus la liaison série pendant un envoi ou un join.
+- Électrodes décollées : le holter qui émet sans détecter de battement (code 3) lève une alerte « Électrodes décollées », distincte de « Holter injoignable » (plus aucune trame).
+- Fair use TTN : la Pi plafonne ses envois à 30 s d'émission par jour ; Vigie refuse au-delà de 10 réglages par holter sur 24 h et affiche le compteur dans la configuration du holter.
+- Liaison LoRa affichée en barres de réseau (RSSI et SNR combinés), dans la fiche et sur la page Patients.
+- Sketch Arduino : si le join TTN échoue, nouvel essai automatique toutes les 60 s ; un ordre d'envoi reçu avant le join est ignoré au lieu de bloquer l'ECG.
+- Node-RED : flux `serveur/nodered/vigie-ttn.json` (uplinks TTN vers l'API, downlinks de l'API vers TTN avec contrôle du jeton) et sa notice : il tourne côté serveur, à côté de l'API.
+- `dev.sh` : `VIGIE_HOST=0.0.0.0` permet d'ouvrir l'API au réseau local si besoin (désactivé par défaut).
+- Urgences : la ligne entière ouvre la fiche du patient, le bouton « Prendre en charge » est retiré de la liste. Filtres par gravité, état de l'escalade en texte, valeur qui a déclenché l'alerte comparée à la limite.
+- Médecin de garde : pour une alerte escaladée d'un patient qu'il ne suit pas (dossier non accessible), la prise en charge reste possible depuis la liste. L'API indique ce cas avec le champ `mine` de `/alerts`.
+- Fiche patient en trois zones : vue clinique (FC du dernier envoi avec son âge, signalée si l'envoi est en retard, min–max de l'envoi, moyenne et extrêmes de la période, liaison LoRa, prise en charge), tendance (axes, limites chiffrées, dernier envoi marqué, légende) et configuration du holter repliable, dont l'état de synchronisation reste visible fermé.
+- Cœur 3D : il bat au rythme du dernier envoi quand la mesure est récente. Si l'envoi est en retard ou le signal perdu, il reste affiché, grisé et immobile.
+- Prise en charge : formulaire dans la fiche, choix obligatoire signalé, note sur plusieurs lignes, confirmation avant d'abandonner une saisie, confirmation affichée après validation.
+
 ## 10 décembre 2026
 
 Corrections après relecture critique du serveur et du site.

@@ -7,7 +7,7 @@
     python tools/simulate.py tachycardie 207       FC haute
     python tools/simulate.py irregulier 1          FC normale mais rythme irrégulier signalé
     python tools/simulate.py limites 231 2         le holter annonce la version 2 des limites (confirmation)
-Patients de démo : 1 (holter réel), 231, 207, 209, 117.
+Patients de démo : 1 (holter réel), 231, 207.
 """
 import base64
 import os
@@ -18,7 +18,7 @@ import httpx
 
 API = os.getenv("VIGIE_API", "http://127.0.0.1:8000")
 TOKEN = os.getenv("VIGIE_INGEST_TOKEN", "")
-DEVICES = {"1": "holter-patient-1", "231": "holter-231", "207": "holter-207", "209": "holter-209", "117": "holter-117"}
+DEVICES = {"1": "holter-patient-1", "231": "holter-231", "207": "holter-207"}
 
 
 def frame(state: int, mean: int, version: int = 1, kind: int = 0, irregular: bool = False) -> bytes:
@@ -50,11 +50,10 @@ if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] not in (*SCENARIOS, "demo"):
         raise SystemExit(__doc__)
     if sys.argv[1] == "demo":
-        for code in ("231", "207", "117", "1"):  # referme d'abord les anciennes alertes prises en charge
+        for code in ("231", "207", "1"):  # referme d'abord les anciennes alertes prises en charge
             send(code, SCENARIOS["retour"](1))
         send("231", SCENARIOS["bradycardie"](1))
         send("207", SCENARIOS["tachycardie"](1))
-        send("117", SCENARIOS["tachycardie"](1))
         send("1", SCENARIOS["bradycardie"](1))
     else:
         version = int(sys.argv[3]) if len(sys.argv) > 3 else 1

@@ -17,6 +17,34 @@ log = logging.getLogger("vigie.monitoring")
 FC_KINDS = ("fc_basse", "fc_haute")
 
 
+DOWNLINK_QUOTA = 10  # TTN : 10 downlinks par appareil et par 24 h (fair use)
+
+
+class QuotaError(Exception):
+    """Plus de downlink possible pour ce holter avant la fin de la fenêtre de 24 h."""
+
+
+def downlinks_24h(db: Session, patient: Patient, now: datetime) -> int:
+    """Downlinks déjà poussés vers TTN pour ce patient sur 24 h glissantes (renvois compris)."""
+    rows = db.execute(select(Downlink).where(Downlink.patient_id == patient.id,
+                                             Downlink.requested_at >= now - timedelta(hours=24))).scalars()
+    return sum(dl.attempts for dl in rows)
+
+
+def _check_quota(db: Session, patient: Patient, now: datetime) -> None:
+    if downlinks_24h(db, patient, now) >= DOWNLINK_QUOTA:
+        raise QuotaError(f"quota TTN atteint : {DOWNLINK_QUOTA} réglages envoyés au holter sur les dernières 24 h")
+
+
+def _resolve(db: Session, alert: Alert, now: datetime, event: str) -> None:
+    """Fin de la cause d'une alerte : à acquitter si personne ne l'a prise en charge, sinon close."""
+    if alert.status == "ouverte":
+        alert.resolved_at = now
+    else:
+        alert.status, alert.closed_at = "close", now
+    audit.record(db, event, patient_id=alert.patient_id, details={"alerte": alert.id})
+
+
 def open_alert(db: Session, patient: Patient, kind: str) -> Optional[Alert]:
     return db.execute(select(Alert).where(Alert.patient_id == patient.id, Alert.kind == kind,
                                           Alert.status != "close")).scalars().first()
@@ -119,12 +147,16 @@ def process_uplink(db: Session, holter: Holter, data: UplinkData, now: datetime,
     _confirm_rhythm(db, patient, data.reinforced, now)
 
     lost = open_alert(db, patient, "perte_signal")
-    if lost and lost.status == "ouverte":
-        lost.resolved_at = now
-    elif lost:
-        lost.status, lost.closed_at = "close", now
     if lost:
-        audit.record(db, "signal_retabli", patient_id=patient.id, details={"alerte": lost.id})
+        _resolve(db, lost, now, "signal_retabli")
+
+    # Le holter émet mais ne détecte plus de battement : patch retiré ou électrode décollée.
+    leads = open_alert(db, patient, "electrodes")
+    if data.state == "pas_de_signal":
+        if not leads:
+            raise_alert(db, patient, "electrodes", "importante", now)
+    elif leads and leads.resolved_at is None:
+        _resolve(db, leads, now, "electrodes_ok")
 
     if data.state in FC_KINDS:
         if not open_alert(db, patient, data.state):
@@ -179,6 +211,7 @@ def push_downlink(db: Session, dl: Downlink, device_id: str, now: datetime) -> b
 
 
 def request_limits(db: Session, patient: Patient, low: int, high: int, user: User, now: datetime) -> Downlink:
+    _check_quota(db, patient, now)
     old = (patient.thr_low, patient.thr_high)
     patient.thr_low, patient.thr_high = low, high
     patient.thr_version += 1
@@ -200,6 +233,7 @@ def request_limits(db: Session, patient: Patient, low: int, high: int, user: Use
 
 def request_rhythm(db: Session, patient: Patient, reinforced: bool, duration_min: int, user: User,
                    now: datetime) -> Downlink:
+    _check_quota(db, patient, now)
     for prev in db.execute(select(Downlink).where(Downlink.patient_id == patient.id, Downlink.kind == "rythme",
                                                   Downlink.status.in_(("a_pousser", "poussee")))).scalars():
         prev.status = "abandonnee"
@@ -263,5 +297,6 @@ def tick(db: Session, now: datetime) -> None:
             if not open_alert(db, patient, "reglage_non_applique"):
                 raise_alert(db, patient, "reglage_non_applique", "importante", now)
             continue
-        if patient.holter and (dl.pushed_at is None or dl.pushed_at <= retry_before):
+        if patient.holter and (dl.pushed_at is None or dl.pushed_at <= retry_before) \
+                and downlinks_24h(db, patient, now) < DOWNLINK_QUOTA:
             push_downlink(db, dl, patient.holter.ttn_device_id, now)

@@ -5,6 +5,7 @@ import { usePolling } from '../lib/auth'
 import { hhmm, SEVERITY_LABEL } from '../lib/format'
 import { Layout } from '../components/Layout'
 import { Trend } from '../components/Trend'
+import { SignalBars } from '../components/SignalBars'
 
 const COLOR: Record<string, string> = { critique: 'var(--red)', importante: 'var(--amber)', info: 'var(--cyan)', stable: 'var(--green)' }
 
@@ -17,13 +18,14 @@ function Tile({ p }: { p: Patient }) {
   }, [p.id, p.last_uplink?.received_at])
   const c = COLOR[p.status]
   const lost = p.open_alerts.some((a) => a.kind === 'perte_signal')
+  const leads = p.open_alerts.some((a) => a.kind === 'electrodes')
   const fc = p.open_alerts.find((a) => a.kind.startsWith('fc_'))
   return (
     <Link to={`/patients/${p.id}`} style={{ background: 'var(--bg)', padding: '22px 24px', display: 'flex', flexDirection: 'column', gap: 16, textDecoration: 'none', color: 'var(--txt)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <div aria-hidden="true" style={{ width: 44, height: 44, borderRadius: '50%', background: '#1A1D21', display: 'grid', placeItems: 'center', color: 'var(--mute2)', fontWeight: 600, fontSize: 13, flex: 'none' }}>{p.code}</div>
         <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontWeight: 600, color: 'var(--white)' }}>{p.display_name}</div><div style={{ fontSize: 12.5, color: 'var(--mute)' }}>{p.holter ?? 'sans holter'} · {p.interval_min} min</div></div>
-        <span className="caps" style={{ color: c, display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start', whiteSpace: 'nowrap' }}><span className="sq" style={{ width: 7, height: 7, background: c }} />{lost ? 'PERTE DE SIGNAL' : SEVERITY_LABEL[p.status]}</span>
+        <span className="caps" style={{ color: c, display: 'inline-flex', alignItems: 'center', gap: 6, alignSelf: 'flex-start', whiteSpace: 'nowrap' }}><span className="sq" style={{ width: 7, height: 7, background: c }} />{lost ? 'INJOIGNABLE' : leads ? 'ÉLECTRODES' : SEVERITY_LABEL[p.status]}</span>
       </div>
       <div style={{ display: 'flex', alignItems: 'flex-end', gap: 18 }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, flex: 'none' }}>
@@ -34,6 +36,7 @@ function Tile({ p }: { p: Patient }) {
       </div>
       <div className="mono" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: 'var(--dim)', borderTop: '1px solid var(--line)', paddingTop: 12 }}>
         <span>dernier envoi <span style={{ color: 'var(--mute2)' }}>{p.last_uplink ? hhmm(p.last_uplink.received_at) : '—'}</span></span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>LoRa <SignalBars rssi={p.last_uplink?.rssi} snr={p.last_uplink?.snr} stale={lost} size={12} /></span>
         <span>alertes 7 j <span style={{ color: 'var(--mute2)' }}>{p.alerts_7d}</span></span>
       </div>
     </Link>
