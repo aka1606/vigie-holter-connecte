@@ -1,0 +1,41 @@
+# Holter connecte : Mosquitto + service de mesure + API d'historique
+# Lancement : docker compose up -d --build   (depuis ce dossier)
+
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1883:1883"          # joignable seulement depuis la Pi (Node-RED)
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+
+  service:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      - mosquitto
+    environment:
+      HOLTER_DB: /data/holter.db
+      MQTT_HOTE: mosquitto
+      PORT_ARDUINO: /dev/serial/by-id/usb-Arduino_LLC_Arduino_Leonardo-if00
+    volumes:
+      - ./data:/data
+      - /dev:/dev                                         # l'Arduino reste visible meme s'il est rebranche
+      - /run/systemd/timesync:/run/systemd/timesync:ro   # pour savoir si l'heure est synchronisee
+    device_cgroup_rules:
+      - "c 166:* rmw"                                     # autorise les ports /dev/ttyACM*
+    logging:                                              # journaux limites a 3 Mo
+      options: { max-size: "1m", max-file: "3" }
+
+  api:
+    build: .
+    command: ["python3", "api_historique.py"]
+    restart: unless-stopped
+    environment:
+      HOLTER_DB: /data/holter.db
+      API_HOTE: 0.0.0.0
+    ports:
+      - "127.0.0.1:8081:8081"          # joignable seulement depuis la Pi (Node-RED)
+    volumes:
+      - ./data:/data
