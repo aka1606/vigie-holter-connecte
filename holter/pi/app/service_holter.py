@@ -154,6 +154,8 @@ class Radio:
         confirme = etat if etat == 0 or maintenant - self.hors_depuis >= DUREE_ALERTE else precedent
         if not self.connecte:
             return None
+        if etat != confirme:
+            return None                # depassement pas encore confirme : on attend avant d'annoncer quoi que ce soit
         periodique, evenement = self._peut_envoyer(maintenant, confirme)
         if not (periodique or evenement):
             return None

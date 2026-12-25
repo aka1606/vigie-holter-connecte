@@ -37,3 +37,7 @@ holter/arduino/**/secrets.h
 holter/pi/app/data/
 holter/pi/app/mosquitto/
 holter/pi/app/seuils.json
+
+# Node-RED local : installation et données (identifiants chiffrés)
+serveur/nodered/.runtime/
+serveur/nodered/.node-red/
