@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Connected Holter ECG – 3D model</title>
+<title>Vigie · holter connecté en 3D</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -52,7 +52,9 @@ canvas{display:block;width:100%;height:100%;touch-action:none}
 .dots{display:flex;gap:5px}
 .dots b{width:7px;height:7px;border-radius:50%;background:#d6dae0}
 .dots b.on{background:var(--ink)}
-.nav .btns{display:flex;gap:8px}
+.nav .btns{display:flex;gap:6px}
+.nav .btn{padding:8px 11px;white-space:nowrap}
+.nav .small{white-space:nowrap}
 button{font:inherit}
 .btn{font-weight:600;font-size:14px;border-radius:10px;padding:9px 14px;min-height:40px;cursor:pointer;border:1px solid var(--line);background:#fff;color:var(--ink)}
 .btn:hover{background:#f6f7f9}
@@ -71,6 +73,9 @@ aside h2{font-size:13px;font-weight:600;color:var(--mute);margin:2px 2px 10px;te
 .small{font-size:13px;color:var(--mute)}
 .about{margin-top:16px;font-size:13px;color:var(--mute);padding:0 2px}
 .about b{color:var(--ink);font-weight:600}
+.about a{color:var(--blue)}
+.btn.big{width:100%;min-height:48px;font-size:15.5px;margin-bottom:16px}
+.btn.on{background:var(--ink);color:#fff;border-color:var(--ink)}
 @media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}.stage{height:64vh}}
 @media(prefers-reduced-motion:reduce){.lab,.meter i{transition:none}}
 </style>
@@ -78,37 +83,38 @@ aside h2{font-size:13px;font-weight:600;color:var(--mute);margin:2px 2px 10px;te
 <body>
 <header>
  <div>
-  <h1>Connected Holter ECG</h1>
-  <p>Remote heart monitoring over LoRaWAN, from the patient's home to the doctor's phone. Rotate the model, or follow a guided scenario.</p>
+  <h1>Vigie · holter connecté</h1>
+  <p>Surveillance cardiaque à distance par LoRaWAN, du boîtier du patient jusqu'au médecin. Lancez la démo, ou faites tourner la maquette et cliquez sur un appareil.</p>
  </div>
- <div class="legend" aria-label="Legend">
-  <span><i class="dot" style="background:#059669"></i>ECG on the device</span>
-  <span><i class="dot" style="background:#2563eb"></i>Uplink</span>
-  <span><i class="dot" style="background:#e11d48"></i>Alert</span>
-  <span><i class="dot" style="background:#7c3aed"></i>Downlink (settings)</span>
+ <div class="legend" aria-label="Légende">
+  <span><i class="dot" style="background:#059669"></i>ECG sur le boîtier</span>
+  <span><i class="dot" style="background:#2563eb"></i>Trame montante</span>
+  <span><i class="dot" style="background:#e11d48"></i>Alerte</span>
+  <span><i class="dot" style="background:#7c3aed"></i>Réglage (descendant)</span>
  </div>
 </header>
 <div class="layout">
  <div class="stage" id="stage">
-  <canvas id="c" aria-label="3D model of the connected Holter system"></canvas>
+  <canvas id="c" aria-label="Maquette 3D du holter connecté"></canvas>
   <div id="labels"></div>
-  <div class="hint" id="hint">Drag to rotate · scroll to zoom · click a device</div>
-  <div class="pop" id="pop" role="dialog" aria-live="polite"><button class="x" id="popX" aria-label="Close">×</button><h3 id="popT"></h3><p id="popP"></p><div class="tag" id="popR"></div></div>
+  <div class="hint" id="hint">Glisser pour tourner · molette pour zoomer · clic sur un appareil</div>
+  <div class="pop" id="pop" role="dialog" aria-live="polite"><button class="x" id="popX" aria-label="Fermer">×</button><h3 id="popT"></h3><p id="popP"></p><div class="tag" id="popR"></div></div>
  </div>
  <aside>
   <div class="listing" id="listing">
-   <h2>Guided scenarios</h2>
+   <button class="btn pri big" id="demo">▶ Lancer la démo (2 min)</button>
+   <h2>Scénarios</h2>
    <div class="tours" id="tours"></div>
-   <div class="about"><b>Under the hood.</b> The Things Uno (RN2483 LoRa module), Raspberry Pi 2, The Things Network (EU868), hospital server with Node-RED, a database and an alert engine. ECG data from the MIT-BIH arrhythmia database.</div>
+   <div class="about"><b>Matériel réel.</b> Simulateur PicoECG-Sim, Arduino The Things Uno (RN2483), Raspberry Pi, The Things Network (EU868), Node-RED et Vigie (FastAPI, React) sur le poste de démonstration. Projet UCE Application IoT, CERI Avignon. <a href="https://github.com/aka1606/vigie-holter-connecte">Code source</a></div>
   </div>
-  <button class="back" id="stepX" hidden>← All scenarios</button>
+  <button class="back" id="stepX" hidden>← Tous les scénarios</button>
   <div class="step" id="step" aria-live="polite">
    <div class="top"><span id="stepK"></span><span class="time" id="stepTime"></span></div>
    <div class="prog"><i id="progI"></i></div>
    <h3 id="stepT"></h3>
    <p id="stepP"></p>
    <div class="meter" id="meter" hidden><div id="meterL"></div><div class="bar"><i id="meterI"></i></div><div id="meterS"></div></div>
-   <div class="nav"><span class="small" id="stepN"></span><div class="btns"><button class="btn" id="prev">Back</button><button class="btn pri" id="next">Next</button></div></div>
+   <div class="nav"><span class="small" id="stepN"></span><div class="btns"><button class="btn" id="auto" title="Avance seule toutes les 8 s">▶ Auto</button><button class="btn" id="prev">Retour</button><button class="btn pri" id="next">Suivant</button></div></div>
   </div>
  </aside>
 </div>
@@ -167,7 +173,7 @@ cyl(0.035,1.7,0x2b2b2b,0.95,1.0,-0.55,ard);
 const tip=sph(0.08,0xf5b301,0.95,1.86,-0.55,ard);
 box(0.4,0.22,0.35,0xcfcfcf,-1.25,0.18,0.5,ard,{metalness:0.7});
 
-// Raspberry Pi 2
+// Raspberry Pi
 const pi=grp(-3.4,0.05,2.7);
 box(2.6,0.1,1.7,0x2f9a4a,0,0.05,0,pi);
 box(1.9,0.16,0.14,0x1b1b1b,-0.15,0.16,-0.72,pi);
@@ -192,11 +198,13 @@ function screen(w,h){const c=document.createElement('canvas');c.width=w;c.height
 const scrM=screen(640,400),scrP=screen(256,512),scrO=screen(320,200);
 function display(w,h,tex,p,x,y,z){const g=new THREE.Group();g.position.set(x,y,z);p.add(g);box(w+0.12,h+0.12,0.07,0x23272e,0,0,0,g);const s=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tex.t,toneMapped:false}));s.position.z=0.04;g.add(s);return g}
 
-// hospital server rack
-const rack=grp(7.6,0.05,1.0);
-box(1.3,2.8,1.3,0x2b2f36,0,1.4,0,rack,{metalness:0.3,roughness:0.5});
-const rackLeds=[];
-for(let i=0;i<5;i++){box(1.1,0.36,0.04,0x3a404a,0,0.45+i*0.5,0.66,rack,{metalness:0.4});rackLeds.push(sph(0.04,0x22c55e,0.42,0.45+i*0.5,0.7,rack,{emissive:0x22c55e,emissiveIntensity:0.4}))}
+// Mac de démonstration : Node-RED, API Vigie et base
+const rack=grp(7.6,0.05,1.0);rack.rotation.y=-0.25;
+box(1.9,0.07,1.25,0xc9cdd3,0,0.04,0,rack,{metalness:0.6,roughness:0.35});
+box(1.5,0.01,0.7,0xb3b8bf,0,0.085,0.12,rack,{metalness:0.5});
+const scrS=screen(400,250);
+const lid=display(1.8,1.12,scrS,rack,0,0.62,-0.62);lid.rotation.x=-0.18;
+const rackLeds=[sph(0.035,0x22c55e,0.8,0.09,0.55,rack,{emissive:0x22c55e,emissiveIntensity:0.4})];
 
 // doctor's workstation
 const ws=grp(10.1,0.05,2.6);ws.rotation.y=-0.2;
@@ -226,10 +234,10 @@ const P={
  usb:usb.cu,
  radio:Q(V(-2.75,1.95,-0.95),V(0,7.2,-3),V(3.2,4.8,-3)),
  net:Q(V(3.2,4.8,-3),V(4.6,6.8,-2.8),V(6.0,6.3,-1.4)),
- srv:Q(V(6.6,5.7,-1.4),V(7.9,5,-0.2),V(7.6,2.9,1.0)),
- web:Q(V(8.25,2.2,1.4),V(9.2,3.2,1.8),V(10.05,2.0,2.62)),
- mail:Q(V(8.25,1.8,1.5),V(10.6,3.9,2.4),V(12.15,1.2,3.4)),
- oncall:Q(V(7.6,1.6,1.7),V(7.3,3.4,2.8),V(7.45,1.2,3.6))
+ srv:Q(V(6.6,5.7,-1.4),V(7.9,4.6,-0.4),V(7.55,1.55,0.62)),
+ web:Q(V(8.3,1.0,1.0),V(9.2,2.8,1.7),V(10.05,2.0,2.62)),
+ mail:Q(V(8.3,0.9,1.1),V(10.6,3.6,2.4),V(12.15,1.2,3.4)),
+ oncall:Q(V(7.4,0.9,1.4),V(7.2,2.8,2.8),V(7.45,1.2,3.6))
 };
 const lines={};
 for(const k in P){if(k==='usb')continue;const g=new THREE.BufferGeometry().setFromPoints(P[k].getPoints(60));const l=new THREE.Line(g,new THREE.LineDashedMaterial({color:0xaab2bd,dashSize:0.18,gapSize:0.14,transparent:true,opacity:0.6}));l.computeLineDistances();S.add(l);lines[k]=l}
@@ -241,19 +249,19 @@ function halo(k,x,z,r,y){const m=new THREE.Mesh(new THREE.RingGeometry(r,r+0.09,
 
 // devices
 const DEV={
- pico:{n:'ECG simulator',p:[-6.8,0.8,0.5],h:[-6.8,0.5,1.2],t:'A Raspberry Pi Pico replays real ECG recordings (MIT-BIH) and outputs them as an analog voltage, exactly like electrodes would.',r:'Analog signal · continuous'},
- ard:{n:'LoRa board',p:[-3.7,2.4,-0.4],h:[-3.7,-0.4,1.5],t:'The Things Uno (Arduino Leonardo + Microchip RN2483). Samples the ECG 360 times per second, streams it to the Pi over USB, and transmits over LoRa when the Pi asks.',r:'USB 360 samples/s · LoRa on demand'},
- pi:{n:'Raspberry Pi',p:[-3.4,1.2,2.7],h:[-3.4,2.7,1.6],t:'Edge analysis: detects each heartbeat, computes the heart rate, keeps the full ECG locally and decides when a radio message is worth sending.',r:'Runs in Docker · raw ECG never leaves home'},
- gw:{n:'LoRaWAN gateway',p:[3,5.2,-3],h:[3,-3,1.9,-0.29],t:'The campus gateway listens on 868 MHz and forwards frames to The Things Network over the internet. It cannot read them: they are encrypted.',r:'Radio → internet'},
- ttn:{n:'The Things Network',p:[6.6,7.75,-1.4],h:[6.6,-1.4,1.4,-0.29],t:'LoRaWAN network server. Checks and decrypts frames, adds signal quality, and holds the doctor\'s settings until the device next transmits.',r:'MQTT over TLS to the hospital'},
- srv:{n:'Hospital server',p:[7.6,3.45,1.0],h:[7.6,1.0,1.2],t:'Node-RED ingests messages, the database stores readings and the audit log, the alert engine sends emails, and the API serves the doctor\'s web app. Runs on a PC for testing; in production it would be hosted by the hospital or a certified health-data host (HDS).',r:'Outbound connections only, no open port'},
- ws:{n:'Doctor\'s computer',p:[10.1,2.85,2.6],h:[10.1,2.6,1.4],t:'Web app: patients sorted by urgency, patient record with history, thresholds and monitoring mode.',r:'HTTPS'},
- ph:{n:'Doctor\'s phone',p:[12.2,1.75,3.4],h:[12.2,3.4,0.7],t:'Same web app on mobile, plus the alert email. One tap on "Seen" acknowledges an alert.',r:'HTTPS + email'},
- oc:{n:'Hospital on-call',p:[7.0,1.3,3.9],h:[7.4,3.7,0.85],t:'Shared on-call mailbox. Receives an alert only if the referring doctor has not acknowledged it within 15 minutes.',r:'Escalation path'}
+ pico:{n:'Simulateur ECG',p:[-6.8,0.8,0.5],h:[-6.8,0.5,1.2],t:'PicoECG-Sim : une Raspberry Pi Pico rejoue des ECG réels (MIT-BIH, PhysioNet) sous forme de tension analogique, comme le feraient des électrodes. Il remplace le patient pendant les essais.',r:'Signal analogique vers A0'},
+ ard:{n:'Arduino LoRa',p:[-3.7,2.4,-0.4],h:[-3.7,-0.4,1.5],t:'The Things Uno (Leonardo + modem RN2483). Lit l\'ECG 360 fois par seconde, l\'envoie à la Pi par USB, et émet en LoRa quand la Pi le demande. Il reçoit aussi les réglages du médecin.',r:'USB série 115 200 bauds · LoRaWAN EU868, SF7'},
+ pi:{n:'Raspberry Pi',p:[-3.4,1.2,2.7],h:[-3.4,2.7,1.6],t:'Détecte chaque battement (Pan-Tompkins), calcule la FC, garde tout l\'ECG en local et décide quand une trame radio vaut la peine d\'être envoyée. Trois conteneurs Docker : service, Mosquitto, API d\'historique.',r:'L\'ECG brut ne quitte jamais le boîtier'},
+ gw:{n:'Passerelle LoRaWAN',p:[3,5.2,-3],h:[3,-3,1.9,-0.29],t:'La passerelle de la faculté écoute le 868 MHz et relaie les trames vers The Things Network par internet. Elle ne peut pas les lire : elles sont chiffrées (AES-128).',r:'Radio vers internet'},
+ ttn:{n:'The Things Network',p:[6.6,7.75,-1.4],h:[6.6,-1.4,1.4,-0.29],t:'Serveur réseau LoRaWAN. Vérifie et déchiffre les trames, ajoute la qualité du signal (RSSI, SNR) et garde les réglages du médecin jusqu\'à la prochaine émission du holter.',r:'MQTT sur TLS vers Node-RED'},
+ srv:{n:'Node-RED + Vigie',p:[7.6,2.25,0.7],h:[7.6,1.0,1.3],t:'Sur le Mac de démonstration : Node-RED reçoit les trames de TTN et les transmet à l\'API Vigie avec un jeton secret. Vigie gère alertes, réglages, mails et journal. En production, l\'hébergement serait confié à un hébergeur certifié HDS.',r:'Connexions sortantes vers TTN, aucun port ouvert'},
+ ws:{n:'Site du médecin',p:[10.1,2.85,2.6],h:[10.1,2.6,1.4],t:'Vigie dans le navigateur : urgences triées par gravité, fiche patient avec tendance, liaison LoRa en barres, réglage des limites. Connexion par mot de passe et code TOTP.',r:'Session côté serveur, MFA'},
+ ph:{n:'Mail du médecin',p:[12.2,1.75,3.4],h:[12.2,3.4,0.7],t:'Le médecin référent reçoit un mail à l\'ouverture d\'une alerte. Le mail ne contient aucune donnée médicale : il invite seulement à se connecter à Vigie.',r:'Mail sans donnée de santé'},
+ oc:{n:'Médecin de garde',p:[7.0,1.3,3.9],h:[7.4,3.7,0.85],t:'Prévenu si l\'alerte n\'est pas prise en charge en 15 minutes, si le référent s\'est déclaré absent ou si son mail a échoué. Un rappel part ensuite toutes les 15 minutes.',r:'Escalade'}
 };
 const L=$('labels');
 for(const k in DEV){const d=DEV[k];d.v=V(...d.p);const e=document.createElement('button');e.className='lab';e.textContent=d.n;e.onclick=()=>info(k);L.appendChild(e);d.el=e;halo(k,d.h[0],d.h[1],d.h[2],d.h[3])}
-const ZONES=[{t:'Patient\'s home',v:V(-4,-0.02,4.6)},{t:'LoRaWAN network',v:V(3,-0.3,-0.9)},{t:'Hospital',v:V(9.9,-0.02,5.1)}];
+const ZONES=[{t:'Chez le patient',v:V(-4,-0.02,4.6)},{t:'Réseau LoRaWAN',v:V(3,-0.3,-0.9)},{t:'Côté médecin',v:V(9.9,-0.02,5.1)}];
 ZONES.forEach(z=>{const e=document.createElement('div');e.className='zone';e.textContent=z.t;L.appendChild(e);z.el=e});
 function info(k){const d=DEV[k];$('popT').textContent=d.n;$('popP').textContent=d.t;$('popR').textContent=d.r;$('pop').classList.add('on');for(const j in DEV)DEV[j].el.classList.toggle('on',j===k||(tour&&cur().hl.includes(j)))}
 $('popX').onclick=()=>{$('pop').classList.remove('on');applyHL()};
@@ -282,43 +290,56 @@ async function uplink(tk,color,to){
 }
 
 // state shown on the screens
-const BASE={bpm:72,status:'ok',lo:50,hi:120,ver:1,thr:'applied',mode:'10 min',esc:false,mailed:false,pending:false};
+const BASE={bpm:72,status:'ok',lo:50,hi:120,ver:1,thr:'applied',esc:false,mailed:false,pending:false,log:'trame reçue · 72 bpm · normal'};
 let st={...BASE};
 function rr(c,x,y,w,h,r){c.beginPath();c.roundRect?c.roundRect(x,y,w,h,r):c.rect(x,y,w,h)}
+const F='Inter,system-ui,sans-serif';
 function draw(){
+ // site du médecin : page Urgences
  const c=scrM.x,W=640,H=400;
- c.fillStyle='#ffffff';c.fillRect(0,0,W,H);
- c.fillStyle='#14171c';c.font='700 26px Inter,sans-serif';c.fillText('Patients',28,48);
- c.fillStyle='#5d6672';c.font='500 17px Inter,sans-serif';c.fillText('sorted by urgency',140,48);
- const p1={ok:['#059669','Normal'],alert:['#e11d48','Low heart rate'],seen:['#d97706','Alert seen'],esc:['#e11d48','Escalated']}[st.esc&&st.status==='alert'?'esc':st.status];
- const rows=[[p1[0],'Patient 1 · live device',st.bpm+' bpm',p1[1]],['#d97706','Patient 3','—','No data 25 min'],['#059669','Patient 2','71 bpm','Normal'],['#059669','Patient 4','66 bpm','Normal']];
- if(st.status==='ok'){rows.splice(0,2,rows[1],rows[0])}
- rows.forEach((r,i)=>{const y=72+i*66;c.fillStyle='#f6f7f9';rr(c,28,y,584,54,10);c.fill();c.fillStyle=r[0];rr(c,28,y,8,54,4);c.fill();
-  c.fillStyle='#14171c';c.font='600 20px Inter,sans-serif';c.fillText(r[1],52,y+34);
-  c.fillStyle=r[0];c.font='600 17px Inter,sans-serif';c.textAlign='right';c.fillText(r[3],468,y+34);
-  c.fillStyle='#14171c';c.font='700 20px Inter,sans-serif';c.fillText(r[2],596,y+34);c.textAlign='left'});
- const tl={applied:'Applied',pending:'Waiting for device',sent:'Sent, awaiting confirmation'}[st.thr];
- c.fillStyle=st.thr==='applied'?'#5d6672':'#7c3aed';c.font='600 16px Inter,sans-serif';
- c.fillText('Patient 1 · thresholds '+st.lo+'–'+st.hi+' bpm · '+tl+' · reports every '+st.mode,28,H-22);
+ c.fillStyle='#111418';c.fillRect(0,0,W,H);
+ c.fillStyle='#f3f4f6';c.font='700 26px '+F;c.fillText('Urgences',28,48);
+ c.fillStyle='#8b94a1';c.font='500 16px '+F;c.fillText('Vigie · Dr référent',164,48);
+ const A={haute:['#ef4444','CRITIQUE','FC haute'],retour:['#f59e0b','À TRAITER','FC revenue dans les limites'],electrodes:['#f59e0b','IMPORTANTE','Électrodes décollées'],injoignable:['#f59e0b','IMPORTANTE','Holter injoignable']}[st.status];
+ if(A){
+  c.fillStyle='#1b1f25';rr(c,28,72,584,128,12);c.fill();c.fillStyle=A[0];rr(c,28,72,8,128,4);c.fill();
+  c.fillStyle=A[0];c.font='700 15px '+F;c.fillText(A[1],52,100);
+  c.fillStyle='#f3f4f6';c.font='700 22px '+F;c.fillText('Patient 1',52,132);
+  c.fillStyle='#9aa3af';c.font='500 16px '+F;c.fillText(A[2]+(st.esc?' · garde prévenue':''),52,160);
+  const big=st.status==='injoignable'||st.status==='electrodes'?'--':String(st.bpm);
+  c.fillStyle=st.status==='haute'?'#ef4444':'#e5e7eb';c.font='700 64px '+F;c.textAlign='right';c.fillText(big,560,160);
+  c.font='500 14px '+F;c.fillStyle='#9aa3af';c.fillText(st.hi,600,112);c.fillText(st.lo,600,166);c.textAlign='left';
+  c.fillStyle='#f3f4f6';rr(c,52,172,150,22,6);c.fill();c.fillStyle='#111418';c.font='600 13px '+F;c.fillText('Prendre en charge',66,188);
+ } else {
+  c.fillStyle='#1b1f25';rr(c,28,72,584,128,12);c.fill();
+  c.fillStyle='#22c55e';c.font='600 20px '+F;c.fillText(st.status==='prise'?'Alerte prise en charge · conduite notée':'Aucune alerte ouverte',52,144);
+ }
+ c.fillStyle='#8b94a1';c.font='600 14px '+F;c.fillText('PATIENTS SUIVIS',28,236);
+ [['Patient 1 · holter réel',st.status==='injoignable'||st.status==='electrodes'?'--':st.bpm+' bpm'],['Patient 231','68 bpm'],['Patient 207','74 bpm']].forEach((r,i)=>{const y=248+i*34;c.fillStyle='#181c21';rr(c,28,y,584,28,6);c.fill();c.fillStyle='#e5e7eb';c.font='500 15px '+F;c.fillText(r[0],42,y+19);c.textAlign='right';c.fillText(r[1],598,y+19);c.textAlign='left'});
+ const tl={applied:'appliquées',pending:'en attente du holter (v'+(st.ver+1)+')'}[st.thr];
+ c.fillStyle=st.thr==='applied'?'#8b94a1':'#a78bfa';c.font='600 15px '+F;
+ c.fillText(st.quota?'Patient 1 · réglages 10/10 sur 24 h · envoi refusé':'Patient 1 · limites '+st.lo+'–'+st.hi+' bpm · '+tl,28,H-14);
  scrM.t.needsUpdate=true;
+ // boîte mail du médecin
  const p=scrP.x;p.fillStyle='#ffffff';p.fillRect(0,0,256,512);
- p.fillStyle='#14171c';p.font='700 22px Inter,sans-serif';p.fillText('My patients',18,46);
- const al=st.status!=='ok';
- p.fillStyle=al?(st.status==='seen'?'#fff4e5':'#fde8ec'):'#e7f6f0';rr(p,14,70,228,150,14);p.fill();
- p.fillStyle=al?(st.status==='seen'?'#b45309':'#e11d48'):'#047857';p.font='700 17px Inter,sans-serif';
- p.fillText(st.status==='alert'?'Low heart rate':st.status==='seen'?'Alert seen':'Normal',28,102);
- p.font='700 40px Inter,sans-serif';p.fillText(st.bpm+' bpm',28,150);
- p.fillStyle='#5d6672';p.font='500 14px Inter,sans-serif';p.fillText('Patient 1',28,180);
- if(st.status==='alert'){p.fillStyle='#14171c';rr(p,28,186,100,28,8);p.fill();p.fillStyle='#fff';p.font='600 14px Inter,sans-serif';p.fillText('Seen',60,205)}
- [['#fff4e5','#b45309','Patient 3 · no data'],['#e7f6f0','#047857','Patient 2 · 71 bpm'],['#e7f6f0','#047857','Patient 4 · 66 bpm']].forEach((r,i)=>{const y=236+i*70;p.fillStyle=r[0];rr(p,14,y,228,58,12);p.fill();p.fillStyle=r[1];p.font='600 15px Inter,sans-serif';p.fillText(r[2],28,y+35)});
- if(st.mailed){p.fillStyle='#14171c';rr(p,14,452,228,46,12);p.fill();p.fillStyle='#fff';p.font='600 14px Inter,sans-serif';p.fillText('✉  New alert – log in',28,481)}
+ p.fillStyle='#14171c';p.font='700 22px '+F;p.fillText('Boîte mail',18,46);
+ if(st.mailed){p.fillStyle='#fde8ec';rr(p,14,70,228,132,14);p.fill();p.fillStyle='#e11d48';p.font='700 16px '+F;p.fillText('Vigie',28,100);p.fillStyle='#14171c';p.font='600 16px '+F;p.fillText('Nouvelle alerte',28,128);p.fillStyle='#5d6672';p.font='500 14px '+F;p.fillText('Connectez-vous à Vigie',28,156);p.fillText('pour la consulter.',28,176)}
+ else{p.fillStyle='#5d6672';p.font='500 15px '+F;p.fillText('Aucun nouveau mail',28,104)}
+ p.fillStyle='#8b94a1';p.font='500 12px '+F;p.fillText('Aucune donnée médicale',28,480);p.fillText('dans les mails',28,496);
  scrP.t.needsUpdate=true;
+ // garde
  const o=scrO.x;o.fillStyle=st.esc?'#fde8ec':'#ffffff';o.fillRect(0,0,320,200);
- o.fillStyle='#14171c';o.font='700 22px Inter,sans-serif';o.fillText('On-call inbox',20,40);
- o.fillStyle=st.esc?'#e11d48':'#5d6672';o.font='600 17px Inter,sans-serif';
- o.fillText(st.esc?'1 unacknowledged alert':'No escalated alert',20,90);
- if(st.esc){o.fillStyle='#5d6672';o.font='500 15px Inter,sans-serif';o.fillText('Patient 1 · open in web app',20,122)}
+ o.fillStyle='#14171c';o.font='700 22px '+F;o.fillText('Garde',20,40);
+ o.fillStyle=st.esc?'#e11d48':'#5d6672';o.font='600 17px '+F;
+ o.fillText(st.esc?'1 alerte non prise en charge':'Aucune escalade',20,90);
+ if(st.esc){o.fillStyle='#5d6672';o.font='500 15px '+F;o.fillText('Patient 1 · rappel toutes les 15 min',20,122)}
  scrO.t.needsUpdate=true;
+ // écran du Mac : journal Node-RED / Vigie
+ const s=scrS.x;s.fillStyle='#0f1115';s.fillRect(0,0,400,250);
+ s.fillStyle='#8b94a1';s.font='600 15px ui-monospace,Menlo,monospace';s.fillText('node-red → vigie',16,28);
+ s.fillStyle='#e5e7eb';s.font='500 14px ui-monospace,Menlo,monospace';
+ const lines=(st.log||'').split('\n');lines.forEach((l,i)=>s.fillText(l,16,62+i*24));
+ scrS.t.needsUpdate=true;
  badge.visible=st.pending;beacon.material.emissiveIntensity=st.esc?0.9:0;
 }
 
@@ -336,47 +357,46 @@ const CAM={
  back:[[2,10,17.5],[6.2,3.6,0]]
 };
 const TOURS=[
- {k:'Normal day',d:'How one reading travels',c:'#2563eb',steps:[
-  {t:'08:00',T:'The big picture',p:'A patient wears the Holter at home. The heart signal is analysed right there; only a tiny summary travels by radio to the hospital.',cam:'all',hl:[],run:async tk=>{await uplink(tk,C.blue)}},
-  {t:'08:00',T:'Capturing the heartbeat',p:'The simulator replays a real ECG as an analog signal. The LoRa board samples it 360 times per second and streams every sample to the Raspberry Pi over USB.',cam:'home',hl:['pico','ard'],lines:{}},
-  {t:'08:00',T:'Analysis at the edge',p:'The Pi detects each beat and computes the heart rate. The full ECG stays on the device: it is far too large for the radio, and it never needs to leave the patient\'s home.',cam:'pi',hl:['pi']},
-  {t:'08:10',T:'A 6-byte summary every 10 minutes',p:'The Pi asks the LoRa board to send the mean, min and max heart rate, a status code and the threshold version. Each message is about 0.05 s on air.',cam:'radio',hl:['ard','gw'],lines:{radio:C.blue},meter:{l:'Daily airtime',v:7.4,s:'≈ 7 s used out of the 30 s per day allowed by The Things Network'},run:async tk=>{await uplink(tk,C.blue,'gw')}},
-  {t:'08:10',T:'Through the LoRaWAN network',p:'The campus gateway forwards the encrypted frame to The Things Network, which checks it, decrypts it and adds signal quality.',cam:'net',hl:['gw','ttn'],lines:{net:C.blue},run:async tk=>{ring(V(3.2,4.8,-3),C.blue);await go('net',{color:C.blue,dur:1.2})}},
-  {t:'08:10',T:'Stored at the hospital',p:'The hospital server subscribes to The Things Network over MQTT with TLS. The connection goes out from the hospital, so no port is opened to the internet.',cam:'srv',hl:['ttn','srv'],lines:{srv:C.blue},run:async tk=>{await go('srv',{color:C.blue,dur:1.3});flashRack()}},
-  {t:'08:10',T:'On the doctor\'s screen',p:'The doctor sees all their patients, sorted by urgency, on a computer or a phone. Patient 3 is flagged because nothing has arrived for 25 minutes.',cam:'doc',hl:['ws','ph'],lines:{web:C.blue},run:async tk=>{await go('web',{color:C.blue,dur:0.8,size:0.08})}}
+ {k:'Démo du 5 janvier',d:'Alerte, réglage du médecin, confirmation',c:'#e11d48',steps:[
+  {t:'Vue',T:'La chaîne complète',p:'Le holter analyse l\'ECG chez le patient. Seul un résumé de 3 octets part par radio, passe par The Things Network et Node-RED, et arrive dans Vigie chez le médecin. Les réglages font le chemin inverse.',cam:'all',hl:[],run:async tk=>{await uplink(tk,C.blue)}},
+  {t:'360 Hz',T:'Capter le signal',p:'Le simulateur rejoue un ECG réel en tension analogique. L\'Arduino le lit sur A0, 360 fois par seconde, et envoie chaque échantillon à la Raspberry Pi par USB.',cam:'home',hl:['pico','ard']},
+  {t:'Pi',T:'Analyse sur place',p:'La Pi détecte chaque battement et calcule la fréquence cardiaque. Tout l\'ECG reste enregistré sur la Pi : il est trop volumineux pour la radio et n\'a pas à sortir de chez le patient.',cam:'pi',hl:['pi']},
+  {t:'16:33',T:'FC haute confirmée',p:'La FC passe à 175 bpm, au-dessus de la limite de 120. Après 10 s au-dessus, la Pi demande un envoi immédiat à l\'Arduino : TX,175,2,1.',cam:'pi',hl:['pi','ard'],s:{bpm:175,log:'---'}},
+  {t:'16:33',T:'Une trame de 3 octets',p:'af 02 01 : 175 bpm, code 2 (FC haute), limites version 1. La trame est chiffrée et occupe environ 50 ms d\'antenne en SF7.',cam:'radio',hl:['ard','gw'],lines:{radio:C.red},meter:{l:'Temps d\'antenne par jour',v:7.4,s:'≈ 7 s utilisées sur les 30 s autorisées par TTN'},s:{bpm:175,log:'---'},run:async tk=>{await uplink(tk,C.red,'gw')}},
+  {t:'16:33',T:'TTN puis Node-RED',p:'TTN déchiffre la trame et la publie en MQTT sur TLS. Node-RED, abonné, la transmet à l\'API Vigie (POST avec jeton secret). Moins d\'une seconde entre TTN et Vigie.',cam:'srv',hl:['gw','ttn','srv'],lines:{net:C.red,srv:C.red},s:{bpm:175,log:'uplink · af0201\nPOST /internal/ttn/uplink 200\n175 bpm · FC haute'},run:async tk=>{ring(V(3.2,4.8,-3),C.red);await go('net',{color:C.red,dur:1});if(tk!==token)return;await go('srv',{color:C.red,dur:1.1});flashRack()}},
+  {t:'16:33',T:'L\'alerte s\'ouvre dans Vigie',p:'Patient 1 apparaît en tête des urgences, en rouge. Le médecin référent reçoit un mail qui l\'invite à se connecter, sans aucune donnée médicale.',cam:'doc',hl:['srv','ws','ph'],lines:{web:C.red,mail:C.red},s:{bpm:175,status:'haute',mailed:true,log:'alerte ouverte · FC haute\nmail au référent envoyé'},run:async tk=>{await Promise.all([go('web',{color:C.red,dur:0.9,size:0.08}),go('mail',{color:C.red,dur:1.1,size:0.09})])}},
+  {t:'16:39',T:'Le médecin règle la limite haute',p:'Pour ce patient, le médecin passe la limite haute de 120 à 180 bpm. Le site affiche « en attente du holter » : rien n\'est supposé appliqué.',cam:'doc',hl:['ws'],s:{bpm:175,status:'haute',mailed:true,hi:180,thr:'pending',log:'réglage v2 : 50–180\nen attente du holter'}},
+  {t:'16:39',T:'Le réglage attend chez TTN',p:'Vigie appelle Node-RED, qui publie un downlink de 2 octets (32 b4) sur TTN. En classe A, le holter n\'écoute qu\'après avoir émis : le réglage attend dans le réseau.',cam:'back',hl:['srv','ttn'],lines:{srv:C.violet},s:{bpm:175,status:'haute',mailed:true,hi:180,thr:'pending',pending:true,log:'POST /vigie/downlink 200\nMQTT down/push · port 2 · 32b4'},run:async tk=>{await go('srv',{color:C.violet,dur:1.2,rev:true})}},
+  {t:'16:40',T:'Livré après la trame suivante',p:'La trame suivante du holter ouvre une fenêtre de réception de quelques secondes. TTN y place le réglage, l\'Arduino le transmet à la Pi : DL,50,180.',cam:'up',hl:['ard','gw','ttn','pi'],lines:{radio:C.violet,net:C.violet},s:{bpm:175,status:'haute',mailed:true,hi:180,thr:'pending',pending:true,log:'uplink · 8c0201\ndownlink remis au holter'},run:async tk=>{await uplink(tk,C.red,'ttn');if(tk!==token)return;badge.visible=false;await go('net',{color:C.violet,dur:0.9,rev:true});if(tk!==token)return;await go('radio',{color:C.violet,dur:1.6,rev:true});if(tk!==token)return;await go('usb',{color:C.violet,dur:0.7,size:0.07})}},
+  {t:'16:41',T:'Confirmé par le holter',p:'La Pi applique 50–180 et passe en version 2. Sa trame suivante annonce cette version : Vigie affiche le réglage comme appliqué, et la FC est revenue dans les limites.',cam:'up',hl:['pi','srv','ws'],lines:{radio:C.blue,net:C.blue,srv:C.blue,web:C.blue},s:{bpm:153,status:'retour',mailed:true,hi:180,ver:2,log:'uplink · 990002\nversion 2 confirmée\nFC dans les limites'},run:async tk=>{await uplink(tk,C.blue)}},
+  {t:'16:43',T:'Prise en charge',p:'Le médecin ouvre la fiche et prend l\'alerte en charge en indiquant la conduite tenue. Chaque étape est horodatée dans le journal, qui ne peut pas être modifié après coup.',cam:'doc',hl:['ws','srv'],lines:{web:C.green},s:{bpm:153,status:'prise',mailed:true,hi:180,ver:2,log:'prise en charge · patient appelé\njournal : entrée ajoutée'},run:async tk=>{await go('web',{color:C.green,dur:0.8,size:0.08,rev:true});flashRack()}}
  ]},
- {k:'Low heart rate alert',d:'From the heart to the doctor\'s phone',c:'#e11d48',steps:[
-  {t:'14:02',T:'The heart rate drops',p:'Patient 1\'s heart rate falls to 38 bpm, below their 50 bpm threshold.',cam:'home',hl:['pico','pi'],s:{bpm:38}},
-  {t:'14:02',T:'Confirm before alerting',p:'The Pi waits for 10 seconds below the threshold before raising an alert. This filters out a single missed beat or a loose electrode.',cam:'pi',hl:['pi'],s:{bpm:38}},
-  {t:'14:02',T:'Sent right away',p:'An alert does not wait for the next 10-minute slot: an urgent message goes out immediately. At most one urgent message per minute, to protect the radio budget.',cam:'up',hl:['ard','gw','ttn','srv'],lines:{radio:C.red,net:C.red,srv:C.red},s:{bpm:38},run:async tk=>{await uplink(tk,C.red,'srv')}},
-  {t:'14:03',T:'The alert appears',p:'The server marks Patient 1 as urgent. Their card moves to the top of the list, in red.',cam:'doc',hl:['srv','ws'],lines:{web:C.red},s:{bpm:38,status:'alert'},run:async tk=>{flashRack();await go('web',{color:C.red,dur:0.8,size:0.08})}},
-  {t:'14:03',T:'An email to the referring doctor',p:'The email contains no medical data, only a prompt to log in. Health information stays inside the secure web app.',cam:'doc',hl:['srv','ph'],lines:{mail:C.red},s:{bpm:38,status:'alert',mailed:true},run:async tk=>{await go('mail',{color:C.red,dur:1.1,size:0.09})}},
-  {t:'14:05',T:'The doctor taps "Seen"',p:'The doctor acknowledges the alert and can add a note. Every action is timestamped in the audit log.',cam:'doc',hl:['ph','ws'],lines:{web:C.green},s:{bpm:38,status:'seen',mailed:true},run:async tk=>{await go('web',{color:C.green,dur:0.8,size:0.08,rev:true});flashRack()}}
+ {k:'Personne ne répond',d:'Escalade vers la garde',c:'#d97706',steps:[
+  {t:'02:14',T:'Une alerte la nuit',p:'Une alerte s\'ouvre et le mail part au médecin référent, qui peut dormir ou être au bloc.',cam:'hosp',hl:['srv','ph'],lines:{mail:C.red},s:{bpm:36,status:'haute',mailed:true,log:'alerte ouverte · FC basse\nmail au référent envoyé'},run:async tk=>{flashRack();await go('mail',{color:C.red,dur:1.1,size:0.09})}},
+  {t:'02:29',T:'15 minutes sans prise en charge',p:'Une tâche de Vigie vérifie les alertes ouvertes toutes les 30 s. Au bout de 15 minutes sans prise en charge, elle escalade.',cam:'srv',hl:['srv'],s:{bpm:36,status:'haute',mailed:true,log:'tâche 30 s · alerte ouverte 15 min\nescalade vers la garde'}},
+  {t:'02:29',T:'La garde est prévenue',p:'Le médecin de garde reçoit l\'alerte. Tant qu\'elle reste ouverte, un rappel part toutes les 15 minutes.',cam:'hosp',hl:['srv','oc'],lines:{oncall:C.red},s:{bpm:36,status:'haute',mailed:true,esc:true,log:'mail à la garde envoyé\nrappel prévu à 02:44'},run:async tk=>{await go('oncall',{color:C.red,dur:1.1,size:0.09})}},
+  {t:'02:31',T:'Prise en charge et tracée',p:'Le médecin de garde prend l\'alerte en charge. Le journal garde qui a été prévenu, quand, et qui a répondu.',cam:'hosp',hl:['oc','srv'],lines:{oncall:C.green},s:{bpm:36,status:'prise',mailed:true,log:'prise en charge par la garde\njournal mis à jour'},run:async tk=>{await go('oncall',{color:C.green,dur:1.1,size:0.08,rev:true});flashRack()}}
  ]},
- {k:'Nobody responds',d:'Escalation to the on-call team',c:'#d97706',steps:[
-  {t:'02:14',T:'An alert at night',p:'An alert is raised and emailed to the referring doctor, who may be asleep or in surgery.',cam:'hosp',hl:['srv','ph'],lines:{mail:C.red},s:{bpm:36,status:'alert',mailed:true},run:async tk=>{flashRack();await go('mail',{color:C.red,dur:1.1,size:0.09})}},
-  {t:'02:29',T:'15 minutes, no answer',p:'The server keeps a timer on every open alert. After 15 minutes without "Seen", it escalates.',cam:'srv',hl:['srv'],s:{bpm:36,status:'alert',mailed:true}},
-  {t:'02:29',T:'The on-call team is notified',p:'The alert goes to the hospital\'s shared on-call mailbox, which is always staffed. No alert can stay unread.',cam:'hosp',hl:['srv','oc'],lines:{oncall:C.red},s:{bpm:36,status:'alert',mailed:true,esc:true},run:async tk=>{await go('oncall',{color:C.red,dur:1.1,size:0.09})}},
-  {t:'02:31',T:'Handled and logged',p:'The on-call doctor acknowledges the alert. The audit log records who was notified, when, and who responded.',cam:'hosp',hl:['oc','srv'],lines:{oncall:C.green},s:{bpm:36,status:'seen',mailed:true,esc:true},run:async tk=>{await go('oncall',{color:C.green,dur:1.1,size:0.08,rev:true});flashRack()}}
+ {k:'Électrodes décollées',d:'Le holter émet, mais plus de battement',c:'#f59e0b',steps:[
+  {t:'10:00',T:'Le patch se décolle',p:'L\'ECG arrive toujours sur la Pi, mais il n\'y a plus de battement : c\'est du bruit ou un signal plat.',cam:'home',hl:['pico','pi'],s:{bpm:0,log:'---'}},
+  {t:'10:00',T:'Code 3 au bout de 10 s',p:'Après 10 s sans battement alors que l\'ECG arrive, la Pi envoie tout de suite une trame avec le code 3.',cam:'up',hl:['pi','ard','gw','ttn','srv'],lines:{radio:C.red,net:C.red,srv:C.red},s:{bpm:0,log:'uplink · code 3\npas de battement, ECG présent'},run:async tk=>{await uplink(tk,C.red,'srv')}},
+  {t:'10:00',T:'Alerte « électrodes »',p:'Vigie distingue ce cas d\'un holter éteint : le boîtier fonctionne, c\'est la pose qui pose problème. Le médecin peut appeler le patient pour qu\'il replace le patch.',cam:'doc',hl:['srv','ws'],lines:{web:C.red},s:{bpm:0,status:'electrodes',mailed:true,log:'alerte ouverte · électrodes'},run:async tk=>{await go('web',{color:C.red,dur:0.9,size:0.08})}}
  ]},
- {k:'Change thresholds remotely',d:'Sending settings back to the device',c:'#7c3aed',steps:[
-  {t:'10:00',T:'The doctor adjusts the threshold',p:'For this patient, the doctor lowers the low threshold from 50 to 45 bpm in the web app.',cam:'doc',hl:['ws'],s:{lo:45,thr:'pending',ver:1}},
-  {t:'10:00',T:'Waiting at The Things Network',p:'The server queues a 2-byte message. A LoRaWAN class A device only listens right after it transmits, so the message waits in the network.',cam:'back',hl:['srv','ttn'],lines:{srv:C.violet},s:{lo:45,thr:'pending',pending:true},run:async tk=>{await go('srv',{color:C.violet,dur:1.2,rev:true})}},
-  {t:'10:07',T:'The next uplink opens a window',p:'When the device sends its regular report, it briefly listens. The Things Network delivers the waiting message in that window.',cam:'up',hl:['ard','gw','ttn'],lines:{radio:C.violet,net:C.violet},s:{lo:45,thr:'pending',pending:true},run:async tk=>{await uplink(tk,C.blue,'ttn');if(tk!==token)return;badge.visible=false;await go('net',{color:C.violet,dur:0.9,rev:true});if(tk!==token)return;await go('radio',{color:C.violet,dur:1.6,rev:true});if(tk!==token)return;await go('usb',{color:C.violet,dur:0.7,size:0.07})}},
-  {t:'10:07',T:'Applied on the device',p:'The LoRa board hands the new thresholds to the Pi, which applies them immediately and increases the settings version to 2.',cam:'pi',hl:['ard','pi'],s:{lo:45,thr:'sent',ver:2},run:async tk=>{await go('usb',{color:C.violet,dur:0.9,size:0.07})}},
-  {t:'10:17',T:'Confirmed on screen',p:'The next report carries version 2, so the web app shows "Applied". Without that confirmation, the server would send the setting again.',cam:'up',hl:['pi','srv','ws'],lines:{radio:C.blue,net:C.blue,srv:C.blue,web:C.blue},s:{lo:45,thr:'applied',ver:2},run:async tk=>{await uplink(tk,C.blue)}}
+ {k:'Holter injoignable',d:'Plus aucune trame',c:'#64748b',steps:[
+  {t:'11:00',T:'Le holter se tait',p:'Batterie vide, boîtier éteint ou hors de portée de la passerelle : plus aucune trame n\'arrive.',cam:'radio',hl:['ard','gw'],s:{bpm:0,log:'dernière trame à 11:00'}},
+  {t:'11:25',T:'25 minutes sans trame',p:'Le holter émet au moins toutes les 10 minutes. Vigie attend 25 minutes pour tolérer une ou deux trames perdues, puis lève l\'alerte.',cam:'doc',hl:['srv','ws'],lines:{web:C.red},s:{bpm:0,status:'injoignable',mailed:true,log:'25 min sans trame\nalerte ouverte · holter injoignable'},run:async tk=>{flashRack();await go('web',{color:C.red,dur:0.9,size:0.08})}},
+  {t:'11:26',T:'L\'ECG n\'est pas perdu',p:'La Pi continue d\'enregistrer l\'ECG en local. Seule la liaison radio manque ; l\'enregistrement complet reste disponible sur le boîtier.',cam:'pi',hl:['pi'],s:{bpm:72,status:'injoignable',mailed:true,log:'---'}}
  ]},
- {k:'Reinforced monitoring',d:'Closer follow-up for a limited time',c:'#059669',steps:[
-  {t:'16:00',T:'Closer follow-up for 2 hours',p:'After a worrying episode, the doctor switches to one report every 5 minutes, for 2 hours only.',cam:'doc',hl:['ws'],s:{mode:'5 min (2 h)'}},
-  {t:'16:05',T:'More frequent reports',p:'The setting reaches the device like any other. Reports now go out twice as often, which doubles the daily radio use.',cam:'radio',hl:['ard','gw'],lines:{radio:C.blue},meter:{l:'Daily airtime',v:14.7,s:'≈ 15 s per day at this pace, still within the 30 s limit'},s:{mode:'5 min (2 h)'},run:async tk=>{await uplink(tk,C.blue,'gw');if(tk!==token)return;await wait(0.6);if(tk!==token)return;await uplink(tk,C.blue,'gw')}},
-  {t:'18:00',T:'Back to normal on its own',p:'After 2 hours the device returns to 10-minute reports by itself. No extra radio message is needed, and nobody has to remember to switch it off.',cam:'all',hl:['pi'],meter:{l:'Daily airtime',v:7.4,s:'Back to ≈ 7 s per day'},s:{mode:'10 min'}}
+ {k:'Budget radio',d:'Les quotas de The Things Network',c:'#7c3aed',steps:[
+  {t:'Montée',T:'30 s d\'antenne par jour',p:'Le holter envoie toutes les 10 minutes et tout de suite en cas d\'alerte, avec au moins 1 minute entre deux envois. La Pi s\'arrête d\'elle-même à 300 envois par jour.',cam:'radio',hl:['pi','ard','gw'],lines:{radio:C.blue},meter:{l:'Temps d\'antenne par jour',v:7.4,s:'≈ 7 s au rythme normal, pour 30 s autorisées'},run:async tk=>{await uplink(tk,C.blue,'gw')}},
+  {t:'Descente',T:'10 réglages par jour',p:'TTN limite les downlinks à 10 par jour et par appareil. Vigie compte les réglages sur 24 h glissantes, renvois compris, et refuse au-delà en affichant le quota.',cam:'doc',hl:['srv','ws'],s:{quota:true,log:'réglage refusé · 10/10 sur 24 h'}}
  ]}
 ];
-
+ 
 let tour=null,idx=0;
 const cur=()=>tour.steps[idx];
 const tl=$('tours');
-TOURS.forEach((t,i)=>{const b=document.createElement('button');b.className='tour';b.innerHTML='<i class="n"></i><strong></strong><span></span>';b.querySelector('.n').textContent=i+1;b.querySelector('.n').style.background=t.c;b.querySelector('strong').textContent=t.k;b.querySelector('span').textContent=t.d+' · '+t.steps.length+' steps';b.onclick=()=>start(i);tl.appendChild(b);t.btn=b});
+TOURS.forEach((t,i)=>{const b=document.createElement('button');b.className='tour';b.innerHTML='<i class="n"></i><strong></strong><span></span>';b.querySelector('.n').textContent=i+1;b.querySelector('.n').style.background=t.c;b.querySelector('strong').textContent=t.k;b.querySelector('span').textContent=t.d+' · '+t.steps.length+' étapes';b.onclick=()=>start(i);tl.appendChild(b);t.btn=b});
 
 let camFrom=null,camTo=null,camT=1;
 function fly(key){const [p,t]=CAM[key];camFrom=[cam.position.clone(),ctl.target.clone()];camTo=[V(...p),V(...t)];camT=0}
@@ -389,16 +409,20 @@ function show(){
  $('stepTime').textContent=s.t;$('stepT').textContent=s.T;$('stepP').textContent=s.p;
  const m=$('meter');if(s.meter){m.hidden=false;$('meterL').textContent=s.meter.l;$('meterI').style.width=(s.meter.v/30*100)+'%';$('meterS').textContent=s.meter.s}else m.hidden=true;
  $('progI').style.width=((idx+1)/tour.steps.length*100)+'%';$('progI').style.background=tour.c;$('stepN').textContent=(idx+1)+' / '+tour.steps.length;
- $('prev').disabled=idx===0;$('next').textContent=idx===tour.steps.length-1?'Finish':'Next';
+ $('prev').disabled=idx===0;$('next').textContent=idx===tour.steps.length-1?'Terminer':'Suivant';
  lightLines(s.lines);applyHL();fly(s.cam);
  if(s.run){const tk=token;const rep=async()=>{await wait(0.9);if(tk!==token)return;await s.run(tk);if(tk!==token)return;loopTimer=setTimeout(rep,1800)};rep()}
 }
 function start(i){tour=TOURS[i];idx=0;TOURS.forEach(t=>t.btn.classList.toggle('on',t===tour));$('step').classList.add('on');$('listing').classList.add('off');$('stepX').hidden=false;$('pop').classList.remove('on');$('hint').style.display='none';show()}
 function stop(){tour=null;clearAnim();clearTimeout(loopTimer);TOURS.forEach(t=>t.btn.classList.remove('on'));$('step').classList.remove('on');$('listing').classList.remove('off');$('stepX').hidden=true;$('hint').style.display='';st={...BASE};draw();lightLines(null);applyHL();fly('all');ambient()}
-$('next').onclick=()=>{if(idx<tour.steps.length-1){idx++;show()}else stop()};
-$('prev').onclick=()=>{if(idx>0){idx--;show()}};
-$('stepX').onclick=stop;
-addEventListener('keydown',e=>{if(!tour)return;if(e.key==='ArrowRight')$('next').click();else if(e.key==='ArrowLeft')$('prev').click();else if(e.key==='Escape')stop()});
+let auto=false,autoT=null;
+function setAuto(v){auto=v;$('auto').classList.toggle('on',v);$('auto').textContent=v?'❚❚ Pause':'▶ Auto';clearTimeout(autoT);if(v)autoT=setTimeout(()=>{if(!auto||!tour)return;if(idx<tour.steps.length-1){idx++;show();setAuto(true)}else{setAuto(false);stop()}},8000)}
+$('auto').onclick=()=>setAuto(!auto);
+$('next').onclick=()=>{setAuto(false);if(idx<tour.steps.length-1){idx++;show()}else stop()};
+$('prev').onclick=()=>{setAuto(false);if(idx>0){idx--;show()}};
+$('demo').onclick=()=>{start(0);setAuto(true)};
+$('stepX').onclick=()=>{setAuto(false);stop()};
+addEventListener('keydown',e=>{if(!tour)return;if(e.key==='ArrowRight')$('next').click();else if(e.key==='ArrowLeft')$('prev').click();else if(e.key==='Escape'){setAuto(false);stop()}});
 function ambient(){const tk=token;const rep=async()=>{if(tk!==token||tour)return;await uplink(tk,C.blue);if(tk!==token||tour)return;loopTimer=setTimeout(rep,4000)};loopTimer=setTimeout(rep,1500)}
 
 // render loop
@@ -429,7 +453,7 @@ function loop(now){
 }
 lightLines(null);
 (document.fonts?document.fonts.ready:Promise.resolve()).then(draw);draw();
-ambient();
+if(/[?&]demo/.test(location.search)){start(0);setAuto(true)}else ambient();
 requestAnimationFrame(loop);
 }
 </script>

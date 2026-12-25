@@ -4,17 +4,22 @@
 
 Télésurveillance cardiaque par LoRaWAN : un holter connecté qui analyse l'ECG chez le patient, et la plateforme web avec laquelle le médecin suit ses patients, reçoit les alertes et règle les holters à distance.
 
-[![Vue 3D du système](docs/captures/vue-3d.gif)](https://aka1606.github.io/vigie-holter-connecte/vue-3d/)
+> ### [▶ Voir la démo 3D interactive](https://aka1606.github.io/vigie-holter-connecte/vue-3d/?demo)
+> Le scénario de la soutenance en 2 minutes, dans le navigateur, sans rien installer : une FC haute part du holter, traverse LoRaWAN, TTN et Node-RED, ouvre une alerte dans Vigie, puis le réglage du médecin redescend jusqu'au holter, qui le confirme.
 
-**[Vue 3D interactive](https://aka1606.github.io/vigie-holter-connecte/vue-3d/)** · [Documentation](docs/README.md) · [Architecture](docs/architecture.md) · [API](docs/api.md) · [Sécurité](docs/securite.md) · [Journal des changements](CHANGELOG.md)
+[![Démo 3D : du holter au médecin](docs/captures/vue-3d.gif)](https://aka1606.github.io/vigie-holter-connecte/vue-3d/?demo)
+
+[Documentation](docs/README.md) · [Architecture](docs/architecture.md) · [API](docs/api.md) · [Sécurité](docs/securite.md) · [Journal des changements](CHANGELOG.md)
 
 ## Principe
 
-La Raspberry Pi reçoit l'ECG à 360 Hz, détecte chaque battement et calcule la fréquence cardiaque sur place. L'ECG complet reste sur l'appareil. Toutes les 10 minutes, ou immédiatement en cas d'alerte, un résumé de 6 octets part en LoRaWAN vers The Things Network. Vigie reçoit ces résumés, déclenche les alertes et les fait remonter à la garde de l'hôpital si personne ne les prend en charge.
+La Raspberry Pi reçoit l'ECG à 360 Hz, détecte chaque battement et calcule la fréquence cardiaque sur place. L'ECG complet reste sur l'appareil. Toutes les 10 minutes, ou immédiatement en cas d'alerte, un résumé de 3 octets (fréquence, état, version des limites) part en LoRaWAN vers The Things Network. Vigie reçoit ces résumés, déclenche les alertes et les fait remonter à la garde de l'hôpital si personne ne les prend en charge.
 
 Le médecin modifie les limites d'alarme ou le rythme d'envoi depuis son navigateur. Le réglage redescend jusqu'au holter, qui confirme dans sa trame suivante ce qu'il applique réellement. Tant que cette confirmation n'est pas arrivée, le site affiche « en attente du holter ».
 
 Au rythme normal, le holter utilise environ 7 s de temps d'antenne par jour, pour un quota de 30 s chez The Things Network.
+
+**État au 25 décembre 2026.** La chaîne complète fonctionne sur le matériel réel (simulateur, Arduino, Pi, passerelle de la faculté, TTN, Node-RED, Vigie) : alerte reçue dans Vigie et réglage confirmé par le holter en environ 2 minutes. Les essais continuent jusqu'à la soutenance du 5 janvier 2027, la version présentée pourra donc différer sur quelques points.
 
 ## Le site du médecin
 
@@ -38,10 +43,10 @@ Une alerte non prise en charge en 15 minutes part à la garde, puis un rappel es
 flowchart LR
     SIM[Simulateur ECG] -->|analogique| ARD[Arduino<br/>modem LoRa]
     ARD <-->|USB série| PI[Raspberry Pi<br/>détection du pouls]
-    ARD <-.->|LoRa 868 MHz<br/>6 octets| TTN[The Things Network]
+    ARD <-.->|LoRa 868 MHz<br/>3 octets| TTN[The Things Network]
     TTN <-->|MQTT TLS| NR[Node-RED]
     NR <--> API[API Vigie<br/>FastAPI]
-    API <--> DB[(PostgreSQL)]
+    API <--> DB[(Base de données<br/>SQLite en démo)]
     API --> MAIL[Mails d'alerte]
     WEB[Site du médecin<br/>React] <-->|HTTPS| API
 ```
@@ -86,7 +91,7 @@ Pour contribuer : [CONTRIBUTING.md](CONTRIBUTING.md) et [docs/developpement.md](
 
 ## Tests et intégration continue
 
-L'API a 35 tests : décodage des trames, connexion (verrouillage, rejeu du code, protection CSRF, mot de passe provisoire), cloisonnement entre médecins, accès de l'administrateur, chaîne d'alerte et d'escalade, rappels, échec d'envoi des mails, confirmation des réglages, perte de signal, trames rejouées et falsification du journal. GitHub Actions lance ces tests et la compilation du site à chaque push.
+L'API a 37 tests : décodage des trames (ancien et nouveau format), quota de réglages, alerte électrodes, connexion (verrouillage, rejeu du code, protection CSRF, mot de passe provisoire), cloisonnement entre médecins, accès de l'administrateur, chaîne d'alerte et d'escalade, rappels, échec d'envoi des mails, confirmation des réglages, perte de signal, trames rejouées et falsification du journal. GitHub Actions lance ces tests et la compilation du site à chaque push.
 
 ## Détection du pouls
 
@@ -94,13 +99,22 @@ L'API a 35 tests : décodage des trames, connexion (verrouillage, rejeu du code,
 
 ## Feuille de route
 
-- Flux Node-RED entre The Things Network et l'API (montée et descente)
-- Service temps réel de la Raspberry Pi : détection par fenêtres glissantes, trame de 6 octets, application des réglages reçus
-- Déploiement Docker Compose : PostgreSQL, Mailpit, Node-RED, reverse proxy HTTPS
-- Écrans d'administration
-- Évaluation de la détection sur les annotations de référence
+Fait et testé sur le matériel :
 
-Déjà validé sur le matériel : chaîne de mesure jusqu'à la Pi, détection en direct, envoi d'une trame LoRa et réception d'un downlink de limites via la passerelle de la fac (avec l'ancienne trame de 3 octets).
+- Chaîne complète simulateur, Arduino, Pi, LoRaWAN, TTN, Node-RED, Vigie, et retour des réglages jusqu'au holter
+- Service de la Pi en Docker : détection en continu, politique d'envoi (10 min, alerte immédiate, garde-fous du quota TTN), application et confirmation des limites reçues
+- Flux Node-RED entre The Things Network et l'API (montée et descente, jetons)
+- Alerte « électrodes décollées » (code 3) et « holter injoignable », quota de 10 réglages par jour, liaison LoRa affichée en barres
+
+Prévu d'ici la soutenance :
+
+- Trame enrichie : FC moyenne, minimale et maximale (format de 6 octets, déjà décodé par Vigie)
+- Rythme renforcé (port 3) côté holter et accusé de réception pour les trames d'alerte
+- Essai des électrodes débranchées sur le montage réel et essai longue durée (taux de perte)
+- Écrans d'administration, HTTPS et PostgreSQL
+- Mot de passe sur l'éditeur Node-RED de la Pi, authentification Mosquitto, renouvellement des clés
+
+Limites connues : l'émission LoRa est bloquante sur l'Arduino, qui cesse de lire l'ECG pendant 6 à 7 s à chaque envoi ; un réglage n'atteint le holter qu'après sa trame suivante (classe A) ; TTN déchiffre les trames et voit donc la fréquence cardiaque.
 
 ## Contexte
 

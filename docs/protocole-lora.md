@@ -19,6 +19,8 @@ L'émission LoRa est bloquante sur le sketch actuel : la lecture de l'ECG s'inte
 
 ## Trame montante (port 1, 6 octets)
 
+Format cible, déjà décodé par Vigie. Le sketch actuel envoie encore la trame de 3 octets décrite plus haut (`TX,<bpm>,<code>,<version>`).
+
 | Octet | Contenu |
 |---|---|
 | 0 | bits 0-1 : type (0 périodique, 1 événement, 2 démarrage) ; bit 7 : rythme renforcé appliqué par le holter |
