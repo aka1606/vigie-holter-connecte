@@ -1,0 +1,364 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Maquette · Administration Vigie</title>
+<!-- Maquette cliquable : données fictives, en mémoire, aucun appel à l'API.
+     La feuille de style est celle du site ; seules les règles ci-dessous sont nouvelles. -->
+<link rel="stylesheet" href="../../serveur/web/src/styles.css">
+<style>
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 400; src: url(../../serveur/web/node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 500; src: url(../../serveur/web/node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-500-normal.woff2) format('woff2'); }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 600; src: url(../../serveur/web/node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-600-normal.woff2) format('woff2'); }
+@font-face { font-family: 'IBM Plex Sans'; font-weight: 700; src: url(../../serveur/web/node_modules/@fontsource/ibm-plex-sans/files/ibm-plex-sans-latin-700-normal.woff2) format('woff2'); }
+@font-face { font-family: 'IBM Plex Mono'; font-weight: 500; src: url(../../serveur/web/node_modules/@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-500-normal.woff2) format('woff2'); }
+
+/* en-tête : reprend components/Layout.tsx */
+.head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding-top: 20px; padding-bottom: 16px; border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; color: var(--white); }
+.head-l { display: flex; align-items: center; gap: 12px 36px; flex-wrap: wrap; }
+.nav { display: flex; flex-wrap: wrap; gap: 4px 26px; font-size: 14.5px; }
+.nav a { text-decoration: none; color: var(--mute); font-weight: 500; padding: 6px 0; }
+.nav a:hover { color: var(--txt); }
+.nav a[aria-current] { color: var(--white); font-weight: 600; box-shadow: inset 0 -2px 0 var(--white); }
+.nav .mono { font-size: 12px; color: var(--amber); margin-left: 6px; }
+.head-r { display: flex; align-items: center; gap: 18px; font-size: 13px; color: var(--mute); }
+
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; padding: 18px 0 14px; }
+.bar-r { display: flex; flex-wrap: wrap; gap: 10px; }
+.bar .field { min-height: 40px; width: 220px; }
+.bar .btn { min-height: 40px; }
+.scroll { overflow-x: auto; position: relative; }
+.scroll table { min-width: 820px; font-size: 14px; }
+.scroll td { white-space: nowrap; }
+.scroll td.wide { white-space: normal; }
+td .name { color: var(--white); font-weight: 600; }
+td .sub { font-size: 12.5px; color: var(--mute); }
+td:last-child, th:last-child { padding-right: 0; }
+.right { text-align: right; }
+.state { display: inline-flex; align-items: center; gap: 9px; }
+.state .sq { width: 7px; height: 7px; }
+.missing { color: var(--amber); }
+.off { color: var(--mute); }
+.note { font-size: 12.5px; color: var(--dim); margin-top: 18px; }
+
+/* vue d'ensemble */
+.todo { display: grid; grid-template-columns: minmax(170px, 210px) minmax(0, 1fr) auto; align-items: center; gap: 6px 28px; padding: 15px 0; border-bottom: 1px solid var(--line); }
+.todo:first-child { border-top: 1px solid var(--line); }
+.todo b { color: var(--white); font-weight: 600; }
+.todo p { margin: 0; color: var(--mute2); font-size: 14px; }
+.park { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+.park a { background: var(--bg); padding: 20px 22px; text-decoration: none; }
+.park a:hover { background: #0F1114; }
+.park-n { font-size: 34px; line-height: 1; color: var(--white); letter-spacing: -.03em; margin: 12px 0 10px; }
+.park-s { font-size: 13px; color: var(--mute2); }
+.block:first-child { border-top: 0; }
+
+/* fenêtres */
+dialog { width: min(500px, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; padding: 24px; border: 1px solid var(--line2); border-radius: 8px; background: #0D0F12; color: var(--txt); }
+dialog::backdrop { background: rgba(0, 0, 0, .65); }
+dialog h2 { margin: 0; font-size: 19px; font-weight: 600; color: var(--white); }
+dialog .lead { margin: 4px 0 0; font-size: 13.5px; color: var(--mute2); }
+.form { display: flex; flex-direction: column; gap: 16px; margin-top: 20px; }
+.form label { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 600; color: var(--mute2); }
+.form label .field { font-weight: 400; font-size: 15px; width: 100%; }
+.form .hint { font-weight: 400; font-size: 12.5px; color: var(--mute); }
+.form-end { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 10px; margin-top: 6px; }
+.op { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 20px; align-items: center; padding: 14px 0; border-top: 1px solid var(--line); }
+.op b { font-weight: 600; color: var(--white); }
+.op p { margin: 0; font-size: 13px; color: var(--mute2); }
+.btn.danger { color: var(--red); border-color: #5A2A2E; }
+.btn.danger:hover { border-color: var(--red); }
+.once { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 16px; border: 1px solid var(--line2); border-radius: 6px; background: var(--bg); font-size: 17px; color: var(--white); user-select: all; }
+
+.toast { position: fixed; left: 50%; bottom: 52px; transform: translateX(-50%); max-width: calc(100vw - 32px); padding: 11px 16px; border: 1px solid var(--line2); border-radius: 6px; background: #14171B; color: var(--white); font-size: 13.5px; }
+.toast:empty { display: none; }
+.mock { position: fixed; inset: auto 0 0; padding: 7px 16px; text-align: center; font-size: 12px; color: var(--mute2); background: #14171B; border-top: 1px solid var(--line2); }
+@media (max-width: 680px) {
+  .todo { grid-template-columns: 1fr; }
+  .todo .btn { justify-self: start; }
+  .park { grid-template-columns: 1fr; }
+  .bar .field { width: 100%; }
+  .bar-r { width: 100%; }
+}
+</style>
+</head>
+<body>
+<header class="wrap head">
+  <div class="head-l">
+    <div class="brand">
+      <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect x=".5" y=".5" width="31" height="31" rx="7" fill="#16191D" stroke="#2c3036"/><path d="M16 26c-5.2-3.4-10-7.3-10-12.1C6 10.9 8.3 8.7 11 8.7c2.1 0 3.8 1.1 5 2.9 1.2-1.8 2.9-2.9 5-2.9 2.7 0 5 2.2 5 5.2 0 4.8-4.8 8.7-10 12.1Z" fill="#e0262f"/><path d="M7.5 16.2h4l1.5-3 2.5 6 1.8-4.2 1 1.2h6.2" stroke="#fff" stroke-width="1.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Vigie
+    </div>
+    <nav class="nav" aria-label="Navigation" id="nav"></nav>
+  </div>
+  <div class="head-r"><span class="mono" id="clock"></span><span>Admin Vigie</span><button class="link" data-do="logout" style="font-weight:500;color:var(--mute)">Déconnexion</button></div>
+</header>
+<main class="wrap" id="main" style="padding-top:8px;padding-bottom:96px"></main>
+<dialog id="dlg" aria-labelledby="dlg-t"></dialog>
+<div class="toast" id="toast" role="status"></div>
+<div class="mock">Maquette : données fictives, rien n'est enregistré. Recharger la page remet tout à zéro.</div>
+
+<script>
+// ---------- données fictives ----------
+const users = [
+  { id: 1, name: 'Admin Vigie', email: 'admin@vigie.test', role: 'admin', active: true, locked: false, mfa: true },
+  { id: 2, name: 'Dr Durand', email: 'durand@vigie.test', role: 'medecin', active: true, locked: false, mfa: true },
+  { id: 3, name: 'Dr Martin', email: 'martin@vigie.test', role: 'medecin', active: true, locked: true, mfa: true },
+  { id: 4, name: 'Dr Leroy', email: 'leroy@vigie.test', role: 'medecin', active: true, locked: false, mfa: false },
+  { id: 5, name: 'Dr Petit', email: 'petit@vigie.test', role: 'medecin', active: false, locked: false, mfa: true },
+]
+const holters = [
+  { id: 1, label: 'holter réel', eui: '0004A30B001E43CB', ttn: 'holter-patient-1', seen: 6 },
+  { id: 2, label: 'holter 231', eui: '70B3D57ED0000231', ttn: 'holter-231', seen: 4 },
+  { id: 3, label: 'holter 207', eui: '70B3D57ED0000207', ttn: 'holter-207', seen: 192 },
+  { id: 4, label: 'holter 118', eui: '70B3D57ED0000118', ttn: 'holter-118', seen: null },
+]
+const patients = [
+  { id: 1, code: '1', name: 'Patient 1', holter: 1, ref: 2, active: true },
+  { id: 2, code: '231', name: 'Patient 231', holter: 2, ref: 2, active: true },
+  { id: 3, code: '207', name: 'Patient 207', holter: 3, ref: 2, active: true },
+  { id: 4, code: '312', name: 'Patient 312', holter: null, ref: 3, active: true },
+  { id: 5, code: '098', name: 'Patient 098', holter: null, ref: null, active: false },
+]
+const journal = [
+  { at: '28/12 10:42', event: 'Compte verrouillé', by: 'Dr Martin', detail: '5 échecs de connexion', hash: '9c41e07a', tone: 'red' },
+  { at: '28/12 10:41', event: 'Échec de connexion', by: 'Dr Martin', detail: '—', hash: '51fb2d90', tone: 'red' },
+  { at: '28/12 09:30', event: 'Patient créé', by: 'Admin Vigie', detail: 'Patient 312', hash: 'e2077bc4' },
+  { at: '28/12 09:24', event: 'Compte créé', by: 'Admin Vigie', detail: 'leroy@vigie.test · médecin', hash: '0ad3f618' },
+  { at: '28/12 09:20', event: 'Connexion', by: 'Admin Vigie', detail: '—', hash: '77c95e1b' },
+  { at: '27/12 17:05', event: 'Holter enregistré', by: 'Admin Vigie', detail: 'holter-118', hash: 'b8e6a243' },
+  { at: '27/12 16:48', event: 'Compte modifié', by: 'Admin Vigie', detail: 'petit@vigie.test · désactivé', hash: '3f10cd85' },
+]
+
+// ---------- outils ----------
+const $ = (s) => document.querySelector(s)
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+const by = (list, id) => list.find((x) => x.id === id)
+const SILENCE = 25 // minutes : même seuil que VIGIE_SIGNAL_LOSS_MINUTES
+const patientOf = (h) => patients.find((p) => p.holter === h.id)
+const ago = (m) => m == null ? 'jamais' : m < 60 ? `il y a ${m} min` : `il y a ${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}`
+const state = (label, color) => `<span class="state"><span class="sq" style="background:var(--${color})"></span>${label}</span>`
+const userState = (u) => !u.active ? state('Désactivé', 'dim') : u.locked ? state('Verrouillé', 'red') : !u.mfa ? state('En attente de première connexion', 'amber') : state('Actif', 'green')
+const holterState = (h) => !patientOf(h) ? state('Libre', 'dim') : h.seen == null || h.seen > SILENCE ? state('Silencieux', 'amber') : state('Émet', 'green')
+const roleName = (r) => r === 'admin' ? 'Administrateur' : 'Médecin'
+const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`
+const filters = { users: 'tous', holters: 'tous', patients: 'actifs', type: '', who: '' }
+const search = { users: '', holters: '', patients: '' }
+
+function log(event, detail) {
+  const d = new Date(), z = (n) => String(n).padStart(2, '0')
+  const hash = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('')
+  journal.unshift({ at: `${z(d.getDate())}/${z(d.getMonth() + 1)} ${z(d.getHours())}:${z(d.getMinutes())}`, event, by: 'Admin Vigie', detail, hash })
+}
+let toastTimer
+function toast(msg) { $('#toast').textContent = msg; clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('#toast').textContent = '' }, 4000) }
+
+function todos() {
+  const t = []
+  for (const u of users) {
+    if (u.active && u.locked) t.push(['red', 'Compte verrouillé', `${u.name} a saisi 5 fois un mauvais mot de passe.`, 'Déverrouiller', `unlock:${u.id}`])
+  }
+  for (const h of holters) {
+    const p = patientOf(h)
+    if (p && (h.seen == null || h.seen > SILENCE)) t.push(['amber', 'Holter silencieux', h.seen == null ? `${h.label}, porté par ${p.name}, n'a encore rien envoyé.` : `${h.label}, porté par ${p.name}, n'a rien envoyé depuis ${ago(h.seen).replace('il y a ', '')}.`, 'Voir le holter', `holter:${h.id}`])
+  }
+  for (const p of patients.filter((p) => p.active)) {
+    if (!p.ref) t.push(['amber', 'Patient sans médecin', `${p.name} n'a pas de médecin référent : personne ne recevrait ses alertes.`, 'Désigner', `patient:${p.id}`])
+    if (!p.holter) t.push(['amber', 'Patient sans holter', `${p.name} n'est pas encore équipé.`, 'Associer', `patient:${p.id}`])
+  }
+  return t
+}
+
+// ---------- écrans ----------
+const tabs = (key, items) => `<div class="tabs" role="group" aria-label="Filtrer">${items.map(([k, l, n]) => `<button class="tab" aria-pressed="${filters[key] === k}" data-filter="${key}:${k}">${l}<span class="tab-n mono">${n}</span></button>`).join('')}</div>`
+const bar = (key, tabItems, placeholder, action, label) => `<div class="bar">${tabs(key, tabItems)}<div class="bar-r"><input class="field" type="search" data-search="${key}" value="${esc(search[key])}" placeholder="${placeholder}" aria-label="Rechercher"><button class="btn primary" data-do="${action}">${label}</button></div></div>`
+const table = (cols, rows, empty) => rows.length
+  ? `<div class="scroll"><table><thead><tr>${cols.map((c) => `<th>${c || '<span class="sr">Actions</span>'}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`
+  : `<div class="empty"><div class="empty-title">${empty}</div><div class="empty-sub">Changez le filtre ou la recherche.</div></div>`
+const match = (key, ...f) => f.join(' ').toLowerCase().includes(search[key].trim().toLowerCase())
+const manage = (what, id, name) => `<td class="right"><button class="btn sm" data-do="${what}:${id}" aria-label="Gérer ${esc(name)}">Gérer</button></td>`
+
+const journalRows = (list) => list.map((e) => `<tr><td class="mono" style="font-size:13px;color:var(--mute2)">${e.at}</td><td>${state(e.event, e.tone ?? 'dim')}</td><td>${esc(e.by)}</td><td class="wide" style="color:var(--mute2)">${esc(e.detail)}</td><td class="mono" style="font-size:12px;color:var(--dim)">${e.hash}</td></tr>`)
+const JCOLS = ['HORODATAGE', 'ÉVÉNEMENT', 'PAR', 'DÉTAIL', 'EMPREINTE']
+
+const screens = {
+  accueil() {
+    const t = todos(), a = users.filter((u) => u.active), eq = patients.filter((p) => p.active && p.holter), act = patients.filter((p) => p.active)
+    const worn = holters.filter(patientOf)
+    return `
+    <section class="block"><div class="block-head"><h2 class="caps">À TRAITER</h2></div>
+      ${t.length ? t.map(([c, k, txt, b, d]) => `<div class="todo"><b>${state(k, c)}</b><p>${esc(txt)}</p><button class="btn sm" data-do="${d}">${b}</button></div>`).join('') : '<div class="empty" style="padding:36px 0"><div class="empty-title">Rien à traiter</div><div class="empty-sub">Les comptes, les holters et les patients sont en ordre.</div></div>'}
+    </section>
+    <section class="block" style="border-top:0"><div class="block-head"><h2 class="caps">PARC</h2></div>
+      <div class="park">
+        <a href="#comptes"><div>Comptes actifs</div><div class="park-n mono">${a.length}</div><div class="park-s">${plural(a.filter((u) => u.role === 'medecin').length, 'médecin', 'médecins')}, ${plural(a.filter((u) => u.role === 'admin').length, 'administrateur', 'administrateurs')}</div></a>
+        <a href="#holters"><div>Holters portés</div><div class="park-n mono">${worn.length}<span style="color:var(--dim)">/${holters.length}</span></div><div class="park-s">${plural(holters.length - worn.length, 'holter libre', 'holters libres')}</div></a>
+        <a href="#patients"><div>Patients équipés</div><div class="park-n mono">${eq.length}<span style="color:var(--dim)">/${act.length}</span></div><div class="park-s">${act.length - eq.length ? `${plural(act.length - eq.length, 'patient attend', 'patients attendent')} un holter` : 'tous les patients actifs ont un holter'}</div></a>
+      </div>
+    </section>
+    <section class="block" style="border-top:0"><div class="block-head"><h2 class="caps">DERNIÈRES ACTIONS</h2><a class="link" href="#journal" style="font-size:13px">Voir le journal</a></div>
+      ${table(JCOLS, journalRows(journal.slice(0, 4)), '')}
+    </section>`
+  },
+  comptes() {
+    const test = { tous: () => true, medecin: (u) => u.role === 'medecin', admin: (u) => u.role === 'admin', verrouille: (u) => u.active && u.locked, desactive: (u) => !u.active }
+    const n = (k) => users.filter(test[k]).length
+    const rows = users.filter(test[filters.users]).filter((u) => match('users', u.name, u.email)).map((u) => {
+      const c = patients.filter((p) => p.ref === u.id && p.active).length
+      return `<tr><td><div class="name">${esc(u.name)}</div><div class="sub">${esc(u.email)}</div></td><td>${roleName(u.role)}</td><td>${userState(u)}</td><td>${u.role === 'admin' ? '<span class="off">—</span>' : c}</td>${manage('user', u.id, u.name)}</tr>`
+    })
+    return bar('users', [['tous', 'Tous', n('tous')], ['medecin', 'Médecins', n('medecin')], ['admin', 'Administrateurs', n('admin')], ['verrouille', 'Verrouillés', n('verrouille')], ['desactive', 'Désactivés', n('desactive')]], 'Nom, e-mail…', 'new-user', 'Créer un compte')
+      + table(['COMPTE', 'RÔLE', 'ÉTAT', 'PATIENTS SUIVIS', ''], rows, 'Aucun compte ne correspond')
+  },
+  holters() {
+    const test = { tous: () => true, porte: (h) => !!patientOf(h), silence: (h) => patientOf(h) && (h.seen == null || h.seen > SILENCE), libre: (h) => !patientOf(h) }
+    const n = (k) => holters.filter(test[k]).length
+    const rows = holters.filter(test[filters.holters]).filter((h) => match('holters', h.label, h.eui, h.ttn, patientOf(h)?.name ?? '')).map((h) =>
+      `<tr><td><div class="name">${esc(h.label)}</div><div class="sub mono">${esc(h.ttn)}</div></td><td class="mono" style="font-size:13px;color:var(--mute2)">${esc(h.eui)}</td><td>${patientOf(h) ? esc(patientOf(h).name) : '<span class="off">Aucun</span>'}</td><td>${holterState(h)}</td><td style="color:var(--mute2)">${ago(h.seen)}</td>${manage('holter', h.id, h.label)}</tr>`)
+    return bar('holters', [['tous', 'Tous', n('tous')], ['porte', 'Portés', n('porte')], ['silence', 'Silencieux', n('silence')], ['libre', 'Libres', n('libre')]], 'Holter, DevEUI, patient…', 'new-holter', 'Enregistrer un holter')
+      + table(['HOLTER', 'DEVEUI', 'PORTÉ PAR', 'ÉTAT', 'DERNIER ENVOI', ''], rows, 'Aucun holter ne correspond')
+      + `<p class="note">Un holter porté est dit silencieux après ${SILENCE} minutes sans envoi.</p>`
+  },
+  patients() {
+    const test = { actifs: (p) => p.active, incomplets: (p) => p.active && (!p.holter || !p.ref), archives: (p) => !p.active }
+    const n = (k) => patients.filter(test[k]).length
+    const rows = patients.filter(test[filters.patients]).filter((p) => match('patients', p.code, p.name, by(users, p.ref)?.name ?? '', by(holters, p.holter)?.label ?? '')).map((p) => {
+      const miss = p.active ? 'missing' : 'off'
+      return `<tr><td class="mono" style="color:var(--mute2)">${esc(p.code)}</td><td class="name" style="color:var(--white);font-weight:600">${esc(p.name)}</td><td>${p.holter ? esc(by(holters, p.holter).label) : `<span class="${miss}">Aucun</span>`}</td><td>${p.ref ? esc(by(users, p.ref).name) : `<span class="${miss}">Aucun</span>`}</td>${manage('patient', p.id, p.name)}</tr>`
+    })
+    return bar('patients', [['actifs', 'Actifs', n('actifs')], ['incomplets', 'À compléter', n('incomplets')], ['archives', 'Archivés', n('archives')]], 'Code, nom, médecin…', 'new-patient', 'Créer un patient')
+      + table(['CODE', 'PATIENT', 'HOLTER', 'MÉDECIN RÉFÉRENT', ''], rows, 'Aucun patient ne correspond')
+      + '<p class="note">Les mesures, les courbes et les alertes sont réservées aux médecins.</p>'
+  },
+  journal() {
+    const sel = (key, label, vals, all) => `<label class="caps" style="color:var(--mute);display:inline-flex;align-items:center;gap:8px">${label}<select class="field" data-select="${key}" style="width:auto;font-weight:500;letter-spacing:0"><option value="">${all}</option>${vals.map((v) => `<option ${filters[key] === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>`
+    const uniq = (k) => [...new Set(journal.map((e) => e[k]))].sort((a, b) => a.localeCompare(b, 'fr'))
+    const rows = journalRows(journal.filter((e) => (!filters.type || e.event === filters.type) && (!filters.who || e.by === filters.who)))
+    return `<div class="bar" style="justify-content:flex-start">${sel('type', 'TYPE', uniq('event'), 'Tout')}${sel('who', 'PAR', uniq('by'), 'Tous')}</div>
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;padding:12px 0;border-top:1px solid var(--line);font-size:13px"><span style="color:var(--mute2)">Ajout seul · aucune entrée modifiable ni supprimable, administrateur compris</span><span class="mono" style="font-size:12px;color:var(--green)">✓ chaîne d'empreintes intègre</span></div>`
+      + table(JCOLS, rows, 'Aucune entrée ne correspond')
+      + '<p class="note">Seuls les événements de comptes et de matériel apparaissent ici.</p>'
+  },
+}
+const NAV = [['accueil', "Vue d'ensemble"], ['comptes', 'Comptes'], ['holters', 'Holters'], ['patients', 'Patients'], ['journal', 'Journal']]
+const current = () => screens[location.hash.slice(1)] ? location.hash.slice(1) : 'accueil'
+function render() {
+  const c = current(), n = todos().length
+  $('#nav').innerHTML = NAV.map(([k, l]) => `<a href="#${k}" ${k === c ? 'aria-current="page"' : ''}>${l}${k === 'accueil' && n ? `<span class="mono">${n}</span>` : ''}</a>`).join('')
+  $('#main').innerHTML = screens[c]()
+  document.title = `${NAV.find(([k]) => k === c)[1]} · Maquette Vigie`
+}
+
+// ---------- fenêtres ----------
+const dlg = $('#dlg')
+function open(title, lead, body) {
+  dlg.innerHTML = `<h2 id="dlg-t">${esc(title)}</h2>${lead ? `<p class="lead">${esc(lead)}</p>` : ''}${body}`
+  if (!dlg.open) dlg.showModal()
+}
+const close = () => dlg.close()
+const end = (label) => `<div class="err" role="alert"></div><div class="form-end"><button type="button" class="btn" data-do="close">Annuler</button><button class="btn primary">${label}</button></div>`
+const op = (title, text, action, label, cls = '') => `<div class="op"><div><b>${title}</b><p>${esc(text)}</p></div><button class="btn sm ${cls}" data-do="${action}">${label}</button></div>`
+const confirmBox = (title, text, action, label) => open(title, '', `<p style="color:var(--mute2);margin:12px 0 22px">${esc(text)}</p><div class="form-end"><button class="btn" data-do="close">Annuler</button><button class="btn danger" data-do="${action}">${label}</button></div>`)
+const tempPassword = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789'[b % 54]).join('') + '!A1'
+const showPassword = (u) => open('Mot de passe provisoire', `À transmettre à ${u.name}. Il ne sera plus affiché après la fermeture de cette fenêtre.`, `<div class="form"><div class="once mono"><span id="pw">${tempPassword()}</span><button class="btn sm" data-do="copy" style="font-family:var(--sans)">Copier</button></div><p class="lead">À la première connexion, ${esc(u.name)} devra choisir son mot de passe et configurer son code à six chiffres.</p><div class="form-end"><button class="btn primary" data-do="close">J'ai transmis le mot de passe</button></div></div>`)
+
+const actions = {
+  close, logout: () => toast('Déconnexion : non simulée dans la maquette.'),
+  async copy() { try { await navigator.clipboard.writeText($('#pw').textContent); $('[data-do=copy]').textContent = 'Copié' } catch { $('[data-do=copy]').textContent = 'À copier à la main' } },
+  'new-user': () => open('Créer un compte', 'Un mot de passe provisoire sera généré.', `<form class="form" data-form="user"><label>Nom affiché<input class="field" name="name" required maxlength="120" placeholder="Dr Moreau"></label><label>E-mail<input class="field" name="email" type="email" required maxlength="254"></label><label>Rôle<select class="field" name="role"><option value="medecin">Médecin</option><option value="admin">Administrateur</option></select><span class="hint">Un administrateur n'a jamais accès aux données médicales.</span></label>${end('Créer le compte')}</form>`),
+  'new-holter': () => open('Enregistrer un holter', 'Les identifiants se trouvent dans la console The Things Network.', `<form class="form" data-form="holter"><label>Nom du holter<input class="field" name="label" required maxlength="64" placeholder="holter 209"></label><label>DevEUI<input class="field mono" name="eui" required pattern="[0-9A-Fa-f]{16}" maxlength="16" title="16 caractères, de 0 à 9 et de A à F"><span class="hint">16 caractères, de 0 à 9 et de A à F</span></label><label>Identifiant TTN<input class="field mono" name="ttn" required pattern="[a-z0-9\\-]{3,36}" title="3 à 36 caractères : minuscules, chiffres et tirets"><span class="hint">Minuscules, chiffres et tirets</span></label>${end('Enregistrer')}</form>`),
+  'new-patient': () => patientForm(null),
+  user(id) {
+    const u = by(users, id), me = id === 1
+    open(u.name, `${u.email} · ${roleName(u.role)}`, `<div style="margin-top:20px">
+      ${u.active && u.locked ? op('Déverrouiller', 'Le compte se déverrouille seul 15 minutes après le dernier échec.', `unlock:${id}`, 'Déverrouiller') : ''}
+      ${me ? '<p class="lead" style="padding:14px 0;border-top:1px solid var(--line)">C\'est votre propre compte : un autre administrateur doit intervenir pour le modifier.</p>' : u.active ? op('Mot de passe', "Génère un mot de passe provisoire et ferme les sessions ouvertes.", `pw:${id}`, 'Réinitialiser') + op('Code à six chiffres', 'À utiliser si le téléphone est perdu ou remplacé.', `mfa:${id}`, 'Réinitialiser') + op('Accès', "La personne est déconnectée et ne peut plus entrer.", `disable:${id}`, 'Désactiver', 'danger') : op('Accès', 'La personne retrouve son compte et ses patients.', `enable:${id}`, 'Réactiver')}
+      </div><div class="form-end"><button class="btn" data-do="close">Fermer</button></div>`)
+  },
+  unlock(id) { const u = by(users, id); u.locked = false; log('Compte modifié', `${u.email} · déverrouillé`); done(`Compte de ${u.name} déverrouillé`) },
+  pw(id) { const u = by(users, id); log('Compte modifié', `${u.email} · mot de passe réinitialisé`); render(); showPassword(u) },
+  mfa(id) { const u = by(users, id); confirmBox('Réinitialiser le code ?', `${u.name} devra configurer une nouvelle application d'authentification à sa prochaine connexion. Vérifiez son identité avant de continuer.`, `mfa-ok:${id}`, 'Réinitialiser le code') },
+  'mfa-ok'(id) { const u = by(users, id); u.mfa = false; log('Compte modifié', `${u.email} · code réinitialisé`); done(`Code de ${u.name} réinitialisé`) },
+  disable(id) {
+    const u = by(users, id), n = patients.filter((p) => p.ref === id && p.active).length
+    if (n) return open('Réattribuer les patients d\'abord', '', `<p style="color:var(--mute2);margin:12px 0 22px">${esc(u.name)} est le médecin référent de ${plural(n, 'patient', 'patients')}. Désignez un autre médecin avant de désactiver le compte, sinon leurs alertes n'auraient plus de destinataire.</p><div class="form-end"><button class="btn" data-do="close">Annuler</button><button class="btn primary" data-do="goto-patients:${id}">Voir ses patients</button></div>`)
+    confirmBox(`Désactiver le compte de ${u.name} ?`, 'Ses sessions seront fermées tout de suite. Le compte et son historique sont conservés, et vous pourrez le réactiver.', `disable-ok:${id}`, 'Désactiver le compte')
+  },
+  'disable-ok'(id) { const u = by(users, id); u.active = false; log('Compte modifié', `${u.email} · désactivé`); done(`Compte de ${u.name} désactivé`) },
+  enable(id) { const u = by(users, id); u.active = true; log('Compte modifié', `${u.email} · réactivé`); done(`Compte de ${u.name} réactivé`) },
+  'goto-patients'(id) { filters.patients = 'actifs'; search.patients = by(users, id).name; close(); if (current() === 'patients') render(); else location.hash = 'patients' },
+  holter(id) {
+    const h = by(holters, id), p = patientOf(h)
+    open(h.label, `${h.ttn} · dernier envoi ${ago(h.seen)}`, `<form class="form" data-form="holter-edit:${id}"><label>Nom du holter<input class="field" name="label" required maxlength="64" value="${esc(h.label)}"></label><div class="err" role="alert"></div><div class="form-end"><button type="button" class="btn" data-do="close">Fermer</button><button class="btn primary">Enregistrer le nom</button></div></form><div style="margin-top:18px">
+      ${p ? op(`Porté par ${esc(p.name)}`, 'Le holter redevient libre. Le patient ne sera plus surveillé.', `free:${id}`, 'Dissocier', 'danger') : op('Retirer du parc', "Pour un appareil perdu ou en panne. Son historique est conservé.", `retire:${id}`, 'Retirer', 'danger')}</div>`)
+  },
+  free(id) { const h = by(holters, id), p = patientOf(h); confirmBox(`Dissocier ${h.label} ?`, `${p.name} n'enverra plus de mesures et aucune alerte ne pourra être levée pour ce patient.`, `free-ok:${id}`, 'Dissocier') },
+  'free-ok'(id) { const h = by(holters, id), p = patientOf(h); p.holter = null; log('Patient modifié', `${p.name} · holter dissocié`); done(`${h.label} est libre`) },
+  retire(id) { const h = by(holters, id); confirmBox(`Retirer ${h.label} du parc ?`, 'Il ne pourra plus être associé à un patient.', `retire-ok:${id}`, 'Retirer du parc') },
+  'retire-ok'(id) { const h = by(holters, id); holters.splice(holters.indexOf(h), 1); log('Holter retiré', h.ttn); done(`${h.label} retiré du parc`) },
+  patient(id) { patientForm(by(patients, id)) },
+  archive(id) { const p = by(patients, id); confirmBox(`Archiver ${p.name} ?`, 'La surveillance s\'arrête et son holter redevient libre. Le dossier médical est conservé pour les médecins.', `archive-ok:${id}`, 'Archiver') },
+  'archive-ok'(id) { const p = by(patients, id); p.active = false; p.holter = null; log('Patient modifié', `${p.name} · archivé`); done(`${p.name} archivé`) },
+  restore(id) { const p = by(patients, id); p.active = true; log('Patient modifié', `${p.name} · réactivé`); done(`${p.name} réactivé`) },
+}
+function done(msg) { close(); render(); toast(msg) }
+
+function patientForm(p) {
+  if (p && !p.active) return open(p.name, `Code ${p.code} · archivé`, `<div style="margin:20px 0">${op('Reprendre le suivi', 'Il faudra lui associer un holter et un médecin.', `restore:${p.id}`, 'Réactiver')}</div><div class="form-end"><button class="btn" data-do="close">Fermer</button></div>`)
+  const free = holters.filter((h) => !patientOf(h) || patientOf(h) === p), docs = users.filter((u) => u.role === 'medecin' && u.active)
+  const opts = (list, cur, label) => `<option value="">Aucun pour l'instant</option>${list.map((x) => `<option value="${x.id}" ${x.id === cur ? 'selected' : ''}>${esc(label(x))}</option>`).join('')}`
+  open(p ? p.name : 'Créer un patient', p ? `Code ${p.code}` : 'Utilisez un pseudonyme : aucune information médicale ici.', `<form class="form" data-form="patient${p ? `-edit:${p.id}` : ''}">
+    ${p ? '' : '<label>Code patient<input class="field mono" name="code" required pattern="[A-Za-z0-9\\-]{1,32}" title="Lettres, chiffres et tirets"></label><label>Nom affiché<input class="field" name="name" required maxlength="120" placeholder="Patient 209"></label>'}
+    <label>Médecin référent<select class="field" name="ref">${opts(docs, p?.ref, (u) => u.name)}</select><span class="hint">Il reçoit les alertes de ce patient.</span></label>
+    <label>Holter<select class="field" name="holter">${opts(free, p?.holter, (h) => h.label)}</select><span class="hint">Seuls les holters libres sont proposés.</span></label>
+    ${end(p ? 'Enregistrer' : 'Créer le patient')}</form>${p ? `<div style="margin-top:20px">${op('Fin du suivi', 'Arrête la surveillance et libère le holter.', `archive:${p.id}`, 'Archiver', 'danger')}</div>` : ''}`)
+}
+
+const nextId = (list) => Math.max(0, ...list.map((x) => x.id)) + 1
+const submits = {
+  user(f, fail) {
+    const email = f.email.trim().toLowerCase()
+    if (users.some((u) => u.email === email)) return fail('Un compte existe déjà avec cet e-mail.')
+    const u = { id: nextId(users), name: f.name.trim(), email, role: f.role, active: true, locked: false, mfa: false }
+    users.push(u); log('Compte créé', `${email} · ${roleName(u.role).toLowerCase()}`); render(); showPassword(u)
+  },
+  holter(f, fail) {
+    const eui = f.eui.toUpperCase()
+    if (holters.some((h) => h.eui === eui || h.ttn === f.ttn)) return fail('Un holter est déjà enregistré avec ce DevEUI ou cet identifiant TTN.')
+    holters.push({ id: nextId(holters), label: f.label.trim(), eui, ttn: f.ttn, seen: null }); log('Holter enregistré', f.ttn); done('Holter enregistré')
+  },
+  'holter-edit'(f, fail, id) { const h = by(holters, id); h.label = f.label.trim(); log('Holter modifié', `${h.ttn} · renommé`); done('Nom enregistré') },
+  patient(f, fail) {
+    if (patients.some((p) => p.code === f.code)) return fail('Ce code patient est déjà utilisé.')
+    patients.push({ id: nextId(patients), code: f.code, name: f.name.trim(), ref: +f.ref || null, holter: +f.holter || null, active: true }); log('Patient créé', f.name.trim()); done('Patient créé')
+  },
+  'patient-edit'(f, fail, id) { const p = by(patients, id); p.ref = +f.ref || null; p.holter = +f.holter || null; log('Patient modifié', `${p.name} · médecin et holter`); done('Modifications enregistrées') },
+}
+
+// ---------- événements ----------
+document.addEventListener('click', (e) => {
+  const f = e.target.closest('[data-filter]')
+  if (f) { const [k, v] = f.dataset.filter.split(':'); filters[k] = v; render(); return $(`[data-filter="${k}:${v}"]`).focus() }
+  const b = e.target.closest('[data-do]')
+  if (b) { const [a, id] = b.dataset.do.split(':'); actions[a](id ? +id : undefined) }
+})
+document.addEventListener('input', (e) => {
+  const k = e.target.dataset.search
+  if (!k) return
+  search[k] = e.target.value; const pos = e.target.selectionStart; render()
+  const i = $(`[data-search="${k}"]`); i.focus(); i.setSelectionRange(pos, pos)
+})
+document.addEventListener('change', (e) => { const k = e.target.dataset.select; if (k) { filters[k] = e.target.value; render() } })
+document.addEventListener('submit', (e) => {
+  e.preventDefault()
+  const [k, id] = e.target.dataset.form.split(':')
+  submits[k](Object.fromEntries(new FormData(e.target)), (m) => { e.target.querySelector('.err').textContent = m }, +id)
+})
+addEventListener('hashchange', render)
+const tick = () => { $('#clock').textContent = new Date().toLocaleTimeString('fr-FR') }
+setInterval(tick, 1000); tick(); render()
+</script>
+</body>
+</html>
