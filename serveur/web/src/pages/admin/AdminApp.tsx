@@ -2,8 +2,9 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { Layout, type NavItem } from '../../components/Layout'
 import { ParcProvider, useParc } from './data'
 import { Comptes } from './Comptes'
+import { Holters } from './Holters'
 
-const NAV: NavItem[] = [{ to: '/comptes', label: 'Comptes' }]
+const NAV: NavItem[] = [{ to: '/comptes', label: 'Comptes' }, { to: '/holters', label: 'Holters' }]
 
 function Screens() {
   const { error } = useParc()
@@ -12,6 +13,7 @@ function Screens() {
       {error && <div className="err" role="alert" style={{ paddingTop: 16 }}>{error}</div>}
       <Routes>
         <Route path="/comptes" element={<Comptes />} />
+        <Route path="/holters" element={<Holters />} />
         <Route path="*" element={<Navigate to="/comptes" replace />} />
       </Routes>
     </Layout>
