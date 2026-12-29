@@ -20,7 +20,7 @@ function detail(e: AuditEntry, parc: Parc) {
   if ('holter' in d) {
     // Les anciennes entrées contiennent le numéro du holter, les nouvelles son identifiant TTN.
     const name = typeof d.holter === 'number' ? parc.holters.find((h) => h.id === d.holter)?.ttn_device_id ?? `n° ${d.holter}` : d.holter
-    parts.push(name === null ? 'holter dissocié' : e.event.startsWith('holter_') ? String(name) : `holter ${name}`)
+    parts.push(name === null ? 'holter dissocié' : String(name))
   }
   if ('referent' in d) parts.push(d.referent === null ? 'référent retiré' : `référent ${d.referent}`)
   if (d.nom) parts.push(`renommé « ${d.nom} »`)
