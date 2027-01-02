@@ -1,6 +1,6 @@
 """Service holter : lit l'Arduino, calcule le pouls, enregistre (SQLite), diffuse (MQTT)
 et commande les envois LoRa vers TTN (lignes TX) en appliquant les seuils recus (lignes DL)."""
-import json, os, sqlite3, subprocess, time
+import json, os, sqlite3, statistics, subprocess, time
 from array import array
 from datetime import datetime
 
@@ -14,7 +14,8 @@ MQTT_HOTE = os.environ.get("MQTT_HOTE", "localhost")
 SEUILS = os.environ.get("HOLTER_SEUILS", os.path.join(os.path.dirname(BASE) or ".", "seuils.json"))
 INTERVALLE_TX = int(os.environ.get("TX_INTERVALLE_S", "600"))   # envoi periodique : 10 min
 ECART_MIN_TX = int(os.environ.get("TX_ECART_MIN_S", "60"))      # au moins 1 min entre deux envois
-DUREE_ALERTE = 10                                               # hors seuils pendant plus de 10 s
+DUREE_ALERTE = 10                                               # un changement d'etat doit durer 10 s
+FENETRE_ETAT = 10                                               # l'etat se juge sur la mediane des 10 dernieres s
 SANS_BATTEMENT = 10                                             # ECG recu mais aucun battement : electrodes
 # Fair use TTN : 30 s d'emission par jour et par appareil. Une trame de 3 octets dure ~50 ms en SF7
 # et ~1,2 s en SF12 ; on compte 100 ms par trame par prudence, soit 300 envois par jour au plus.
@@ -96,7 +97,10 @@ class Radio:
         self.connecte = True
         self.dernier_tx = None         # instant de la derniere demande d'envoi
         self.etat_envoye = 0           # code annonce dans la derniere trame
-        self.hors_depuis = None        # debut du depassement de seuil en cours
+        self.recents = []              # (instant, pouls) des FENETRE_ETAT dernieres secondes
+        self.candidat = None           # etat lu sur la mediane, pas encore confirme
+        self.candidat_depuis = None    # depuis quand ce candidat dure
+        self.etat_confirme = None      # dernier etat tenu pendant DUREE_ALERTE (None au demarrage)
         self.forcer = True             # premier envoi des que le pouls est connu
         self.pouls = []                # (instant, pouls) depuis le dernier envoi
         self.dernier_battement = self.horloge()
@@ -136,31 +140,42 @@ class Radio:
     def code(self, bpm):
         return 1 if bpm < self.bas else 2 if bpm > self.haut else 0
 
+    def mediane(self):
+        return statistics.median(b for _, b in self.recents) if self.recents else None
+
     def battement(self, bpm):
-        """Nouveau pouls calcule : renvoie la ligne TX a ecrire, ou None."""
+        """Nouveau pouls calcule : renvoie la ligne TX a ecrire, ou None.
+
+        Le pouls d'un seul battement peut sauter (rythme irregulier, artefact). L'etat se juge
+        donc sur la mediane des 10 dernieres secondes, et un changement d'etat (vers une alerte
+        comme vers le retour a la normale) n'est annonce que s'il dure DUREE_ALERTE secondes.
+        """
         if bpm is None:
             return None
         maintenant = self.horloge()
         self.dernier_battement = maintenant
         self.pouls.append((maintenant, bpm))
         self.pouls = [(t, b) for t, b in self.pouls if maintenant - t <= INTERVALLE_TX]
-        etat = self.code(bpm)
-        if etat == 0:
-            self.hors_depuis = None
-        elif self.hors_depuis is None:
-            self.hors_depuis = maintenant
-        # etat confirme : hors seuils depuis plus de DUREE_ALERTE, ou revenu dans les seuils
-        precedent = self.etat_envoye if self.etat_envoye in (0, 1, 2) else 0
-        confirme = etat if etat == 0 or maintenant - self.hors_depuis >= DUREE_ALERTE else precedent
-        if not self.connecte:
-            return None
-        if etat != confirme:
-            return None                # depassement pas encore confirme : on attend avant d'annoncer quoi que ce soit
+        self.recents.append((maintenant, bpm))
+        self.recents = [(t, b) for t, b in self.recents if maintenant - t <= FENETRE_ETAT]
+        mediane = self.mediane()
+        candidat = self.code(mediane)
+        if candidat != self.candidat:
+            self.candidat, self.candidat_depuis = candidat, maintenant
+        if maintenant - self.candidat_depuis >= DUREE_ALERTE:
+            self.etat_confirme = candidat
+        if not self.connecte or self.etat_confirme is None:
+            return None                # rien d'annonce tant qu'aucun etat n'a tenu 10 s
+        confirme = self.etat_confirme
         periodique, evenement = self._peut_envoyer(maintenant, confirme)
         if not (periodique or evenement):
             return None
-        # trame periodique : moyenne depuis le dernier envoi ; evenement : la valeur qui l'a declenche
-        valeur = bpm if evenement and not periodique else sum(b for _, b in self.pouls) / len(self.pouls)
+        # evenement ou alerte en cours : la mediane des 10 s, celle qui justifie le code annonce ;
+        # periodique en situation normale : la moyenne depuis le dernier envoi (resume de la periode)
+        if evenement or confirme in (1, 2):
+            valeur = mediane
+        else:
+            valeur = sum(b for _, b in self.pouls) / len(self.pouls)
         return self._ordre(maintenant, valeur, confirme)
 
     def seuils_recus(self, bas, haut):

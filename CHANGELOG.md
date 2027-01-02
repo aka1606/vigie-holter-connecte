@@ -1,5 +1,10 @@
 # Journal des changements
 
+## 2 janvier 2027
+
+- Raspberry : l'état (normal, FC basse, FC haute) se juge sur la médiane du pouls des 10 dernières secondes au lieu du dernier battement. Un changement d'état doit durer 10 s dans les deux sens. Corrige les alertes qui s'allumaient et s'éteignaient sur un rythme irrégulier, et les trames « normal » qui portaient une moyenne au-dessus de la limite.
+- Tests de la décision d'envoi LoRa (`holter/pi/app/tests/test_radio.py`).
+
 ## 15 décembre 2026
 
 - Données de démonstration réduites à trois patients : 1 (holter réel), 231 et 207.
