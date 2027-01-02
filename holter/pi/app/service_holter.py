@@ -206,10 +206,21 @@ class Radio:
         self.forcer = True             # le prochain envoi confirmera la version a Vigie
 
     def etat_arduino(self, ligne):
+        # Pendant un join ou un envoi, l'Arduino ne lit plus l'ECG : ce silence n'est pas une absence
+        # de battement. Le delai SANS_BATTEMENT repart de zero, sinon une fausse alerte electrodes
+        # partirait juste apres le join (vu le 2 janvier : trame 02 00 00 00 03 40).
+        if "JOIN" in ligne or "TX" in ligne:
+            self.ecg_interrompu()
         if "JOIN ok" in ligne:
             self.connecte, self.forcer, self.demarrage = True, True, True
         elif "JOIN echec" in ligne or "TX ignore" in ligne:
             self.connecte = False
+
+    def ecg_interrompu(self):
+        """L'ECG reprend apres une coupure (join, envoi, reconnexion serie) : on laisse a la detection
+        SANS_BATTEMENT secondes pour retrouver des battements avant de conclure aux electrodes."""
+        self.dernier_battement = self.horloge()
+        self.recents = []              # pas de mediane a cheval sur la coupure
 
 
 def heure_synchronisee():
@@ -254,6 +265,7 @@ def main():
                 ser = serial.Serial(PORT, 115200, timeout=1)
                 vides = 0
                 silence_jusqua = time.monotonic() + 15
+                radio.ecg_interrompu()
             continue
         vides = 0
         if ligne.startswith("#"):

@@ -5,6 +5,7 @@
 - Raspberry : l'état (normal, FC basse, FC haute) se juge sur la médiane du pouls des 10 dernières secondes au lieu du dernier battement. Un changement d'état doit durer 10 s dans les deux sens. Corrige les alertes qui s'allumaient et s'éteignaient sur un rythme irrégulier, et les trames « normal » qui portaient une moyenne au-dessus de la limite.
 - Tests de la décision d'envoi LoRa (`holter/pi/app/tests/test_radio.py`).
 - Trame montante de 6 octets : la Pi envoie le type (périodique, événement, démarrage), la FC, le minimum et le maximum depuis le dernier envoi, l'état et la version des limites. Le sketch envoie les octets fournis par la Pi et accepte encore l'ancien ordre de 3 octets. Vigie décodait déjà ce format et affiche le minimum et le maximum dans la fiche.
+- Raspberry : plus de fausse alerte « électrodes » juste après un join ou une reconnexion série. Pendant un join ou un envoi, l'Arduino ne lit plus l'ECG ; le délai de 10 s sans battement repart de zéro quand l'ECG reprend.
 
 ## 15 décembre 2026
 

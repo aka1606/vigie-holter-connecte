@@ -109,3 +109,14 @@ def test_electrodes_code_3_sans_valeur(tmp_path):
     h.t += 61                                     # ECG recu, plus aucun battement depuis 10 s
     t = trame(r.verifier())
     assert t["etat"] == 3 and (t["fc"], t["min"], t["max"]) == (0, 0, 0)
+
+
+def test_pas_de_fausse_alerte_electrodes_apres_un_join(tmp_path):
+    r, h = radio(tmp_path)
+    jouer(r, h, [80] * 30)
+    h.t += 60                                     # join : l'ECG s'est arrete 60 s
+    r.etat_arduino("# JOIN ok")
+    h.t += 5                                      # ECG revenu, la detection n'a pas encore de battement
+    assert r.verifier() is None
+    h.t += 6                                      # toujours rien 11 s apres la reprise : la, c'est les electrodes
+    assert trame(r.verifier())["etat"] == 3
