@@ -17,7 +17,7 @@ ECART_MIN_TX = int(os.environ.get("TX_ECART_MIN_S", "60"))      # au moins 1 min
 DUREE_ALERTE = 10                                               # un changement d'etat doit durer 10 s
 FENETRE_ETAT = 10                                               # l'etat se juge sur la mediane des 10 dernieres s
 SANS_BATTEMENT = 10                                             # ECG recu mais aucun battement : electrodes
-# Fair use TTN : 30 s d'emission par jour et par appareil. Une trame de 3 octets dure ~50 ms en SF7
+# Fair use TTN : 30 s d'emission par jour et par appareil. Une trame de 6 octets dure ~50 ms en SF7
 # et ~1,2 s en SF12 ; on compte 100 ms par trame par prudence, soit 300 envois par jour au plus.
 TEMPS_ANTENNE_MS = int(os.environ.get("TX_TEMPS_ANTENNE_MS", "100"))
 BUDGET_JOUR_S = 30
@@ -78,8 +78,15 @@ class Diffusion:
 class Radio:
     """Decide quand demander un envoi LoRa a l'Arduino et garde les seuils recus de TTN.
 
-    Trame demandee : "TX,<bpm>,<code>,<version>" (code 0 normal, 1 FC basse, 2 FC haute,
-    3 aucun battement detecte alors que l'ECG arrive : electrodes decollees).
+    Ordre envoye a l'Arduino : "TX,<o0>,<o1>,<o2>,<o3>,<o4>,<o5>", les 6 octets de la trame
+    montante (port 1), que l'Arduino envoie tels quels :
+      o0  type : 0 periodique, 1 evenement, 2 demarrage (bit 7, rythme renforce : pas encore utilise)
+      o1  FC de la trame : moyenne depuis le dernier envoi, ou mediane des 10 dernieres s
+          pour un evenement ou une alerte en cours (la valeur qui justifie l'etat annonce)
+      o2  FC minimale et o3 FC maximale depuis le dernier envoi
+      o4  etat : 0 normal, 1 FC basse, 2 FC haute, 3 aucun battement alors que l'ECG arrive
+          (electrodes decollees) ; bits 2 et 3 (irregulier, pause) : pas encore calcules
+      o5  version des seuils (4 bits hauts) ; 4 bits bas, qualite du signal : pas encore calculee (0)
     La version des seuils renvoyee dans chaque trame sert d'accuse de reception a Vigie.
     """
 
@@ -102,6 +109,7 @@ class Radio:
         self.candidat_depuis = None    # depuis quand ce candidat dure
         self.etat_confirme = None      # dernier etat tenu pendant DUREE_ALERTE (None au demarrage)
         self.forcer = True             # premier envoi des que le pouls est connu
+        self.demarrage = True          # la premiere trame (apres demarrage ou join) est de type 2
         self.pouls = []                # (instant, pouls) depuis le dernier envoi
         self.dernier_battement = self.horloge()
         self.jour, self.envois_jour = time.strftime("%Y-%m-%d", time.gmtime()), 0
@@ -112,15 +120,23 @@ class Radio:
             self.jour, self.envois_jour = jour, 0
         return self.envois_jour * TEMPS_ANTENNE_MS >= BUDGET_JOUR_S * 1000
 
-    def _ordre(self, maintenant, valeur, etat):
+    def _ordre(self, maintenant, valeur, etat, periodique=False):
         if self.quota_atteint():
             if self.etat_envoye != -1:
                 print("Quota TTN du jour atteint : plus d'envoi LoRa avant minuit UTC")
             self.etat_envoye = -1      # pour renvoyer l'etat reel des que le quota revient
             return None
+        type_trame = 2 if self.demarrage else 0 if periodique else 1
+        octet = lambda x: max(0, min(255, round(x)))
+        if etat == 3 or not self.pouls:
+            fc = mini = maxi = 0
+        else:
+            valeurs = [b for _, b in self.pouls]
+            fc, mini, maxi = octet(valeur), octet(min(valeurs)), octet(max(valeurs))
         self.envois_jour += 1
-        self.pouls, self.dernier_tx, self.etat_envoye, self.forcer = [], maintenant, etat, False
-        return f"TX,{max(0, min(255, round(valeur)))},{etat},{self.version % 16}"
+        self.pouls, self.dernier_tx, self.etat_envoye = [], maintenant, etat
+        self.forcer = self.demarrage = False
+        return f"TX,{type_trame},{fc},{mini},{maxi},{etat},{(self.version % 16) << 4}"
 
     def _peut_envoyer(self, maintenant, etat):
         ecart = None if self.dernier_tx is None else maintenant - self.dernier_tx
@@ -135,7 +151,7 @@ class Radio:
         if not self.connecte or maintenant - self.dernier_battement < SANS_BATTEMENT:
             return None
         periodique, evenement = self._peut_envoyer(maintenant, 3)
-        return self._ordre(maintenant, 0, 3) if periodique or evenement else None
+        return self._ordre(maintenant, 0, 3, periodique and not evenement) if periodique or evenement else None
 
     def code(self, bpm):
         return 1 if bpm < self.bas else 2 if bpm > self.haut else 0
@@ -176,7 +192,7 @@ class Radio:
             valeur = mediane
         else:
             valeur = sum(b for _, b in self.pouls) / len(self.pouls)
-        return self._ordre(maintenant, valeur, confirme)
+        return self._ordre(maintenant, valeur, confirme, periodique and not evenement)
 
     def seuils_recus(self, bas, haut):
         """Ligne DL de l'Arduino. La version n'avance que si les seuils changent vraiment,
@@ -191,7 +207,7 @@ class Radio:
 
     def etat_arduino(self, ligne):
         if "JOIN ok" in ligne:
-            self.connecte, self.forcer = True, True
+            self.connecte, self.forcer, self.demarrage = True, True, True
         elif "JOIN echec" in ligne or "TX ignore" in ligne:
             self.connecte = False
 

@@ -13,7 +13,7 @@ Télésurveillance cardiaque par LoRaWAN : un holter connecté qui analyse l'ECG
 
 ## Principe
 
-La Raspberry Pi reçoit l'ECG à 360 Hz, détecte chaque battement et calcule la fréquence cardiaque sur place. L'ECG complet reste sur l'appareil. Toutes les 10 minutes, ou immédiatement en cas d'alerte, un résumé de 3 octets (fréquence, état, version des limites) part en LoRaWAN vers The Things Network. Vigie reçoit ces résumés, déclenche les alertes et les fait remonter à la garde de l'hôpital si personne ne les prend en charge.
+La Raspberry Pi reçoit l'ECG à 360 Hz, détecte chaque battement et calcule la fréquence cardiaque sur place. L'ECG complet reste sur l'appareil. Toutes les 10 minutes, ou immédiatement en cas d'alerte, un résumé de 6 octets (fréquence, minimum et maximum de la période, état, version des limites) part en LoRaWAN vers The Things Network. Vigie reçoit ces résumés, déclenche les alertes et les fait remonter à la garde de l'hôpital si personne ne les prend en charge.
 
 Le médecin modifie les limites d'alarme ou le rythme d'envoi depuis son navigateur. Le réglage redescend jusqu'au holter, qui confirme dans sa trame suivante ce qu'il applique réellement. Tant que cette confirmation n'est pas arrivée, le site affiche « en attente du holter ».
 
@@ -43,7 +43,7 @@ Une alerte non prise en charge en 15 minutes part à la garde, puis un rappel es
 flowchart LR
     SIM[Simulateur ECG] -->|analogique| ARD[Arduino<br/>modem LoRa]
     ARD <-->|USB série| PI[Raspberry Pi<br/>détection du pouls]
-    ARD <-.->|LoRa 868 MHz<br/>3 octets| TTN[The Things Network]
+    ARD <-.->|LoRa 868 MHz<br/>6 octets| TTN[The Things Network]
     TTN <-->|MQTT TLS| NR[Node-RED]
     NR <--> API[API Vigie<br/>FastAPI]
     API <--> DB[(Base de données<br/>SQLite en démo)]
@@ -108,7 +108,6 @@ Fait et testé sur le matériel :
 
 Prévu d'ici la soutenance :
 
-- Trame enrichie : FC moyenne, minimale et maximale (format de 6 octets, déjà décodé par Vigie)
 - Rythme renforcé (port 3) côté holter et accusé de réception pour les trames d'alerte
 - Essai des électrodes débranchées sur le montage réel et essai longue durée (taux de perte)
 - Écrans d'administration, HTTPS et PostgreSQL

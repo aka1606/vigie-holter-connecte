@@ -5,7 +5,7 @@
 | Sens | Ligne | Rôle |
 |---|---|---|
 | Arduino vers Pi | `E,<valeur>` | un échantillon de l'ECG lu sur A0, 360 fois par seconde |
-| Pi vers Arduino | `TX,<bpm>,<code>,<version>` | demande d'émission LoRa (trame de 3 octets, port 1) : code 0 normal, 1 FC basse, 2 FC haute, 3 aucun battement alors que l'ECG arrive (électrodes) ; version des seuils appliqués |
+| Pi vers Arduino | `TX,<o0>,<o1>,<o2>,<o3>,<o4>,<o5>` | demande d'émission LoRa : les 6 octets de la trame montante (port 1) décrite plus bas, calculés par la Pi et envoyés tels quels par l'Arduino |
 | Arduino vers Pi | `DL,<basse>,<haute>` | limites reçues par downlink |
 | Arduino vers Pi | `# ...` | message d'état (join, début et fin d'émission), ignoré par le service de mesure |
 
@@ -19,7 +19,7 @@ L'émission LoRa est bloquante sur le sketch actuel : la lecture de l'ECG s'inte
 
 ## Trame montante (port 1, 6 octets)
 
-Format cible, déjà décodé par Vigie. Le sketch actuel envoie encore la trame de 3 octets décrite plus haut (`TX,<bpm>,<code>,<version>`).
+La Pi calcule les 6 octets ; l'Arduino les envoie sans les modifier. La fréquence de l'octet 1 est la moyenne depuis le dernier envoi, ou, pour un événement ou une alerte en cours, la médiane des 10 dernières secondes (la valeur qui justifie l'état annoncé). Pas encore calculés : rythme renforcé (bit 7 de l'octet 0), rythme irrégulier et pause (bits 2 et 3 de l'octet 4), qualité du signal (toujours 0).
 
 | Octet | Contenu |
 |---|---|

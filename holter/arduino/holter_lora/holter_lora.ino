@@ -1,6 +1,8 @@
 // Holter connecte - Arduino (The Things Uno)
 // - lit l'ECG sur A0 a 360 Hz et l'envoie a la Pi : "E,<valeur>"
-// - recoit les ordres de la Pi : "TX,<bpm>,<code>[,<version seuils>]" -> envoi LoRa (port 1)
+// - recoit les ordres de la Pi : "TX,<o0>,<o1>,<o2>,<o3>,<o4>,<o5>" -> trame LoRa de 6 octets (port 1)
+//   (type, FC, FC min, FC max, etat, version des seuils) ; l'ancien ordre "TX,<bpm>,<code>,<version>"
+//   donne encore une trame de 3 octets
 // - recoit les seuils de TTN (port 2) et les transmet a la Pi : "DL,<bas>,<haut>"
 // - lignes "# ..." : messages d'etat pour la Pi
 // - join TTN au demarrage, puis nouvel essai toutes les 60 s tant qu'il echoue
@@ -14,7 +16,7 @@
 #define freqPlan   TTN_FP_EU868
 
 const unsigned long PERIODE_US = 2778;   // 360 Hz
-const uint8_t PORT_POULS  = 1;           // uplink : pouls, code, version des seuils
+const uint8_t PORT_POULS  = 1;           // uplink : resume du pouls (6 octets)
 const uint8_t PORT_SEUILS = 2;           // downlink : seuil bas, seuil haut
 const unsigned long REESSAI_JOIN_MS = 60000UL;  // join rate : nouvel essai toutes les 60 s
 
@@ -57,25 +59,28 @@ bool rejoindre() {
   return connecte;
 }
 
-// Ordre de la Pi -> envoi LoRa (bloque quelques secondes)
-void envoyer(int bpm, int code, int version) {
+// Ordre de la Pi -> envoi LoRa (bloque quelques secondes). La Pi fournit deja les octets.
+void envoyer(const byte *payload, size_t taille) {
   if (!connecte) {
     // le join est relance par loop() a intervalle fixe : on ne bloque pas l'ECG a chaque ordre
     piSerial.println("# TX ignore : pas encore connecte a TTN");
     return;
   }
-  byte payload[3] = { (byte)bpm, (byte)code, (byte)version };
   piSerial.println("# TX debut");
-  int r = ttn.sendBytes(payload, sizeof(payload), PORT_POULS);
+  int r = ttn.sendBytes(payload, taille, PORT_POULS);
   piSerial.print("# TX fin ");
   piSerial.println(r);
   t0 = micros();   // on repart proprement apres le blocage
 }
 
 void traiterLigne() {
-  int bpm, code, version = 0;
-  if (sscanf(ligne, "TX,%d,%d,%d", &bpm, &code, &version) >= 2) {
-    envoyer(bpm, code, version);
+  int v[6] = { 0, 0, 0, 0, 0, 0 };
+  int lus = sscanf(ligne, "TX,%d,%d,%d,%d,%d,%d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]);
+  if (lus == 6 || lus == 3 || lus == 2) {          // 6 octets, ou ancien format (bpm, code[, version])
+    byte payload[6];
+    size_t taille = (lus == 6) ? 6 : 3;
+    for (size_t i = 0; i < taille; i++) payload[i] = (byte)constrain(v[i], 0, 255);
+    envoyer(payload, taille);
   }
 }
 
